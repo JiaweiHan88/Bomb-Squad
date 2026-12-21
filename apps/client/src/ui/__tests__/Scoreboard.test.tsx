@@ -8,7 +8,7 @@ import { useGameStore } from '../../store/gameStore.js';
 vi.mock('../../net/socket.js', () => ({ getSocket: vi.fn(), createSocket: vi.fn() }));
 import { getSocket } from '../../net/socket.js';
 import Scoreboard from '../Scoreboard.js';
-import { START_NEXT_ROUND, BETWEEN_ROUNDS_WAITING, SCOREBOARD_LEADING, RETRY_ROUND, END_SESSION } from '../copy.js';
+import { START_NEXT_ROUND, BETWEEN_ROUNDS_WAITING, SCOREBOARD_LEADING, RETRY_ROUND, END_SESSION, ROUND_DEFUSED_LABEL, ROUND_FAILED_LABEL } from '../copy.js';
 
 let mock: MockSocket;
 
@@ -33,8 +33,8 @@ function seedBetweenRounds(viewer: 'fac' | 'p1') {
       // 2-player teams at index 0 → a natural round still remains (NOT relay-complete),
       // so the facilitator's "Start next round" advance shows. Distinct time values
       // keep each rendered string unique.
-      A: makeTeam('A', ['p1', 'p1b'], { cumulativeTimeMs: 61_000, roundTimesMs: [40_000, 21_000] }),
-      B: makeTeam('B', ['p2', 'p2b'], { cumulativeTimeMs: 130_000, roundTimesMs: [70_000, 60_000] }),
+      A: makeTeam('A', ['p1', 'p1b'], { cumulativeTimeMs: 61_000, roundTimesMs: [40_000, 21_000], roundOutcomes: ['defused', 'exploded'] }),
+      B: makeTeam('B', ['p2', 'p2b'], { cumulativeTimeMs: 130_000, roundTimesMs: [70_000, 60_000], roundOutcomes: ['time-expired', 'defused'] }),
     },
   });
   useGameStore.setState({ session, myPlayerId: viewer, scoreboard: null });
@@ -58,6 +58,16 @@ describe('Scoreboard (Story 8.6)', () => {
     expect(within(teamA).getByText('0:21')).toBeInTheDocument();
     expect(within(teamA).getByText('1:01')).toBeInTheDocument();
     expect(within(teamB).getByText('2:10')).toBeInTheDocument();
+  });
+
+  it('marks each round defused or detonated', () => {
+    seedBetweenRounds('p1');
+    render(<Scoreboard />);
+    const mark = (id: string) => within(screen.getByTestId(`scoreboard-round-${id}`)).getByRole('img');
+    expect(mark('A-0')).toHaveAccessibleName(ROUND_DEFUSED_LABEL);
+    expect(mark('A-1')).toHaveAccessibleName(ROUND_FAILED_LABEL);
+    expect(mark('B-0')).toHaveAccessibleName(ROUND_FAILED_LABEL);
+    expect(mark('B-1')).toHaveAccessibleName(ROUND_DEFUSED_LABEL);
   });
 
   it('marks the provisional leader (lowest cumulative time) — Team A', () => {

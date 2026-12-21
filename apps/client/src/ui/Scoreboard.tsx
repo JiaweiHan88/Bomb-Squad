@@ -7,6 +7,7 @@ import { formatTimerDisplay } from '../scenes/timerLcd.js';
 import ConfirmButton from './ConfirmButton.js';
 import Button from './Button.js';
 import PauseOverlay from './PauseOverlay.js';
+import RoundOutcomeMark from './RoundOutcomeMark.js';
 import { selectIsFacilitator } from './selectors.js';
 import {
   SCOREBOARD_EYEBROW,
@@ -86,7 +87,7 @@ function provisionalLeader(teams: TeamState[]): TeamId | undefined {
  *
  * Plain DOM surface (no R3F) — the scoreboard is HUD/overlay, no Three.js
  * objects. Data is derived from the authoritative `session.teams` snapshot
- * (`cumulativeTimeMs` + `roundTimesMs`), so it renders correctly even on a
+ * (`cumulativeTimeMs` + `roundTimesMs` + `roundOutcomes`), so it renders correctly even on a
  * reconnect that arrives without the one-shot SCOREBOARD event.
  */
 export default function Scoreboard() {
@@ -208,9 +209,13 @@ export default function Scoreboard() {
                 {team.roundTimesMs.map((ms, i) => (
                   <li
                     key={i}
+                    data-testid={`scoreboard-round-${team.teamId}-${i}`}
                     className="flex items-center justify-between text-sm text-ink-muted"
                   >
-                    <span className="font-mono uppercase tracking-wide">
+                    <span className="flex items-center gap-2 font-mono uppercase tracking-wide">
+                      {team.roundOutcomes[i] !== undefined && (
+                        <RoundOutcomeMark outcome={team.roundOutcomes[i]} />
+                      )}
                       {SCOREBOARD_ROUND_LABEL} {i + 1}
                     </span>
                     <span className="font-mono tabular-nums text-ink-primary">

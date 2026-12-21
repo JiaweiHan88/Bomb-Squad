@@ -91,6 +91,29 @@ describe('assignPlayerToTeam', () => {
     expect(state.players['sock-maya'].role).toBe('spectator');
   });
 
+  it('picking a teammate as Defuser hands the seat over; relayOrder is untouched until the start', () => {
+    let state = assignPlayerToTeam(baseState(), { playerId: 'sock-maya', teamId: 'A', role: 'defuser' });
+    state = assignPlayerToTeam(state, { playerId: 'sock-devon', teamId: 'A', role: 'expert' });
+    state = assignPlayerToTeam(state, { playerId: 'sock-devon', teamId: 'A', role: 'defuser' });
+    expect(state.players['sock-devon'].role).toBe('defuser');
+    expect(state.players['sock-maya'].role).toBe('expert');
+    expect(state.teams.A?.relayOrder).toEqual(['sock-maya', 'sock-devon']);
+  });
+
+  it('joining a team whose Defuser seat is taken seats the newcomer as Expert', () => {
+    let state = assignPlayerToTeam(baseState(), { playerId: 'sock-maya', teamId: 'A', role: 'defuser' });
+    state = assignPlayerToTeam(state, { playerId: 'sock-devon', teamId: 'A', role: 'defuser' });
+    expect(state.players['sock-maya'].role).toBe('defuser');
+    expect(state.players['sock-devon'].role).toBe('expert');
+  });
+
+  it('each team has its own Defuser seat', () => {
+    let state = assignPlayerToTeam(baseState(), { playerId: 'sock-maya', teamId: 'A', role: 'defuser' });
+    state = assignPlayerToTeam(state, { playerId: 'sock-devon', teamId: 'B', role: 'defuser' });
+    expect(state.players['sock-maya'].role).toBe('defuser');
+    expect(state.players['sock-devon'].role).toBe('defuser');
+  });
+
   it('is idempotent: the exact same assignment returns the state reference unchanged', () => {
     const once = assignPlayerToTeam(baseState(), { playerId: 'sock-maya', teamId: 'A', role: 'defuser' });
     const twice = assignPlayerToTeam(once, { playerId: 'sock-maya', teamId: 'A', role: 'defuser' });

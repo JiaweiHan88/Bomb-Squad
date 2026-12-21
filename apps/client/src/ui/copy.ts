@@ -82,6 +82,10 @@ export const PREP_NEEDS_TEAM = 'Assign at least one player to a team first.';
 // no Expert to read the manual. A single-team session is fine if that team has ≥2.
 export const PREP_TEAM_TOO_SMALL =
   'Each team needs at least 2 players — one defuses while the rest read the manual.';
+export const PREP_WAITING_READY = (names: string[]): string =>
+  `Waiting for ${names.join(', ')} to mark ready.`;
+export const LOBBY_ROTATION_HINT =
+  "Each team's Defuser takes round 1. Teammates follow in the order you add them.";
 export const BACK_TO_LOBBY = 'Back to lobby';
 export const PREP_HEADING = 'Preparation';
 export const PREP_GUIDANCE =
@@ -116,6 +120,8 @@ export const SCOREBOARD_HEADING = 'Standings';
 export const SCOREBOARD_LEADING = 'Leading';
 export const SCOREBOARD_TOTAL = 'Total';
 export const SCOREBOARD_ROUND_LABEL = 'Round';
+export const ROUND_DEFUSED_LABEL = 'Defused';
+export const ROUND_FAILED_LABEL = 'Detonated';
 // Facilitator advance control — opens the next round's Preparation phase.
 export const START_NEXT_ROUND = 'Start next round';
 // Non-facilitator standby line while the scoreboard is up.
@@ -143,8 +149,6 @@ export const FINAL_WINNER = (team: string): string => `${team} wins`;
 export const FINAL_DRAW = "It's a draw";
 export const FINAL_COMPLETE = 'Session complete';
 export const FINAL_WINNER_BADGE = 'Winner';
-export const FINAL_DEFUSED_LABEL = 'Defused';
-export const FINAL_FAILED_LABEL = 'Detonated';
 // Facilitator restart: back to the lobby with the same people, teams and setup.
 export const NEW_GAME = 'New game';
 export const NEW_GAME_HINT = 'Everyone returns to the lobby. Teams and settings are kept; scores reset.';

@@ -173,7 +173,12 @@ export class BotClient {
       this.touch();
     });
     socket.on('SESSION_STATE', (s) => {
+      const returnedToLobby = this.session !== null && this.session.status !== 'lobby' && s.status === 'lobby';
       this.session = s;
+      // A new game clears every ready flag and the server won't start without them.
+      // Only on the return to the lobby, so the panel's manual "Unready" still sticks.
+      const self = this.playerId === null ? undefined : s.players[this.playerId];
+      if (returnedToLobby && self?.isReady === false) this.ready(true);
       this.touch();
     });
     socket.on('BOMB_INIT', (b) => {

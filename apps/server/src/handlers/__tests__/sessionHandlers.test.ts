@@ -45,6 +45,7 @@ import {
   type TestClientSocket,
   type MemoryRedisStore,
   type TestScheduler,
+  readyAll,
 } from './testSocketServer.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -76,7 +77,7 @@ function createSession(
  * refuses. The pad is never the Defuser (rotation picks index 0 = the real player)
  * and has no socket, so team-room membership and per-team assertions are unchanged
  * — it only satisfies `undersizedTeams`. Call AFTER team assignment, BEFORE
- * PREPARATION_OPEN.
+ * PREPARATION_OPEN. Also marks the roster ready, which opening preparation requires.
  */
 async function padTeamsToMinSize(store: MemoryRedisStore, sessionId: string): Promise<void> {
   const s = JSON.parse(store.data.get(sessionKey(sessionId))!) as SessionState;
@@ -89,6 +90,7 @@ async function padTeamsToMinSize(store: MemoryRedisStore, sessionId: string): Pr
     teams[teamId] = { ...team, relayOrder: [...team.relayOrder, padId] };
   }
   await store.setJSON(sessionKey(sessionId), { ...s, players, teams });
+  await readyAll(store, sessionId);
 }
 
 describe('SESSION_CREATE handler', () => {
@@ -997,10 +999,8 @@ describe('TEAM_ASSIGN handler', () => {
     const joined = await joinAs(joiner, ack.joinCode, 'Maya', 'expert');
     const mayaId = idOf(joined, 'Maya');
 
-    const realSet = store.setJSON.bind(store);
-    store.setJSON = async (key, value) => {
-      if (key === sessionKey(ack.sessionId)) throw new Error('redis down');
-      return realSet(key, value);
+    store.updateJSON = async () => {
+      throw new Error('redis down');
     };
 
     const joinerSpy = jest.fn();
@@ -1029,6 +1029,55 @@ describe('TEAM_ASSIGN handler', () => {
     const state = await secondState;
 
     expect(state.teams.A?.relayOrder).toEqual([mayaId, devonId]);
+  });
+});
+
+describe('a ready click racing a Facilitator lobby edit is not lost', () => {
+  it.each(['TEAM_ASSIGN', 'ROUND_CONFIGURE'] as const)('%s', async (event) => {
+    let race: (() => void) | undefined;
+    const base = createMemoryRedisStore();
+    // Land the click between the handler's own load and its write.
+    const realGet = base.getJSON.bind(base);
+    base.getJSON = async <T,>(key: string): Promise<T | null> => {
+      const value = await realGet<T>(key);
+      const click = race;
+      race = undefined;
+      click?.();
+      return value;
+    };
+    const server = await startTestSocketServer((io) =>
+      registerSessionHandlers(io, {
+        redis: base,
+        log: noopLog,
+        timer: createTestScheduler({ redis: base, io, log: noopLog }),
+        archive: fakeArchive,
+      }),
+    );
+    try {
+      const facilitator = await server.connectClient();
+      const joiner = await server.connectClient();
+      const ack = await createSession(facilitator);
+      const joined = nextEvent<SessionState>(joiner, 'SESSION_STATE');
+      joiner.emit('SESSION_JOIN', { joinCode: ack.joinCode, displayName: 'Maya', role: 'expert' });
+      const state = await joined;
+      const mayaId = Object.values(state.players).find((p) => p.displayName === 'Maya')!.playerId;
+
+      const key = sessionKey(ack.sessionId);
+      race = () => {
+        const live = JSON.parse(base.data.get(key)!) as SessionState;
+        live.players[mayaId]!.isReady = true;
+        base.data.set(key, JSON.stringify(live));
+      };
+      const done = nextEvent<SessionState>(joiner, 'SESSION_STATE');
+      if (event === 'TEAM_ASSIGN') {
+        facilitator.emit('TEAM_ASSIGN', { playerId: mayaId, teamId: 'A', role: 'expert' });
+      } else {
+        facilitator.emit('ROUND_CONFIGURE', { config: { ...state.config, timerMs: state.config.timerMs + 60_000 } });
+      }
+      expect((await done).players[mayaId]!.isReady).toBe(true);
+    } finally {
+      await server.close();
+    }
   });
 });
 
@@ -1109,6 +1158,27 @@ describe('PREPARATION_OPEN handler', () => {
     await padTeamsToMinSize(store, ack.sessionId);
     return ack;
   }
+
+  it('an unready player on a team → PLAYERS_NOT_READY, no broadcast; readying up opens prep', async () => {
+    const ack = await sessionWithTeam();
+    const live = JSON.parse(store.data.get(sessionKey(ack.sessionId))!) as SessionState;
+    const mayaId = idOf(live, 'Maya');
+    live.players[mayaId]!.isReady = false;
+    await store.setJSON(sessionKey(ack.sessionId), live);
+    const storedBefore = store.data.get(sessionKey(ack.sessionId));
+
+    const errorPromise = nextEvent<ErrorPayload>(facilitator, 'ERROR');
+    facilitator.emit('PREPARATION_OPEN');
+    expect((await errorPromise).code).toBe('PLAYERS_NOT_READY');
+    expect(store.data.get(sessionKey(ack.sessionId))).toBe(storedBefore);
+
+    let bc = everyone();
+    joiner.emit('PLAYER_READY', { isReady: true });
+    await bc;
+    bc = everyone();
+    facilitator.emit('PREPARATION_OPEN');
+    expect((await bc)[0].status).toBe('preparation');
+  });
 
   it('happy path: lobby → preparation, roundNumber 1, ALL sockets receive SESSION_STATE', async () => {
     const ack = await sessionWithTeam();
@@ -1563,6 +1633,8 @@ describe('ROUND_START handler', () => {
     done = everyone();
     facilitator.emit('TEAM_ASSIGN', { playerId: devonId, teamId: 'A', role: 'expert' });
     await done;
+
+    await readyAll(store, ack.sessionId);
 
     // ── Round 1: Maya defuses. Capture her bomb. ────────────────────────────────
     done = everyone();
@@ -2757,6 +2829,9 @@ describe('Relay orchestration — Model B sequential play (Story 8.11)', () => {
     const facBc = nextEvent<SessionState>(facilitator, 'SESSION_STATE');
     facilitator.emit('TEAM_ASSIGN', { playerId: id, teamId, role: 'expert' });
     await facBc;
+    const readied = nextEvent<SessionState>(facilitator, 'SESSION_STATE');
+    socket.emit('PLAYER_READY', { isReady: true });
+    await readied;
     return id;
   }
 
@@ -3657,6 +3732,7 @@ describe('SESSION_RESTART handler (new game in the same lobby)', () => {
 
   /** Emit from the facilitator and wait for the broadcast (or error) it produces. */
   async function act(event: 'PREPARATION_OPEN' | 'ROUND_START' | 'SESSION_END' | 'SESSION_RESTART') {
+    if (event === 'PREPARATION_OPEN') await readyAll(store, sessionId);
     const stateP = nextEvent<SessionState>(facilitator, 'SESSION_STATE');
     facilitator.emit(event);
     return stateP;
@@ -3907,6 +3983,8 @@ describe('ROUND_START — Asymmetric Expert Roles (Story 9.1)', () => {
       },
       players,
     });
+
+    await readyAll(store, ack.sessionId);
 
     // Open preparation (selects activeTeamId = A for round 1).
     const prepDone = onceEvent<SessionState>(facilitator, 'SESSION_STATE');

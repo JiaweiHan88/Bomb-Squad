@@ -130,6 +130,7 @@ export async function buildAutonomousSwarm(
     await bot.connect();
     await bot.join(joinCode, 'defuser');
     bot.ready(true);
+    await bot.waitUntil(() => bot.isReady);
   }
 
   await assignTeams(facilitator, players, plan);
@@ -152,6 +153,7 @@ export async function buildJoinSwarm(opts: SwarmOptions, joinCode: string): Prom
     await bot.connect();
     await bot.join(joinCode, 'defuser');
     bot.ready(true);
+    await bot.waitUntil(() => bot.isReady);
   }
   log(`[swarm] ${players.length} player bots joined ${joinCode}; waiting for the human Facilitator…`);
   return { facilitator: null, players, all: players };

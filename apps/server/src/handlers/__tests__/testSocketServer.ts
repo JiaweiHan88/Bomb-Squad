@@ -15,6 +15,7 @@ import type {
   TimerState,
 } from '@bomb-squad/shared';
 import type { RedisStore, UpdateDecision } from '../../state/redis.js';
+import { sessionKey } from '../../state/keys.js';
 import type { SessionLog, SessionSocketData } from '../sessionHandlers.js';
 import type { PostgresArchive, SessionArchiveRecord } from '../../persistence/index.js';
 import { createTimerScheduler, type TimerScheduler } from '../../timer/timerScheduler.js';
@@ -101,6 +102,18 @@ export function createMemoryRedisStore(
     ...overrides,
   };
   return store;
+}
+
+/**
+ * Mark the whole roster ready by a direct store write (no broadcast) — the lobby
+ * will not open preparation otherwise. For setups whose subject is a later phase.
+ */
+export async function readyAll(store: MemoryRedisStore, sessionId: string): Promise<void> {
+  const state = (await store.getJSON<SessionState>(sessionKey(sessionId)))!;
+  const players = Object.fromEntries(
+    Object.entries(state.players).map(([id, p]) => [id, { ...p, isReady: true }]),
+  );
+  await store.setJSON(sessionKey(sessionId), { ...state, players });
 }
 
 /** No-op pino-shaped logger for handler deps. */

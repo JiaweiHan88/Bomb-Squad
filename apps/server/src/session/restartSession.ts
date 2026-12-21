@@ -5,8 +5,12 @@ import type { PlayerInfo, SessionState, TeamId, TeamState } from '@bomb-squad/sh
  * clock, no randomness. Any other status returns the SAME reference.
  *
  * Kept: identity (session id, join code, facilitator authority), the roster, team
- * membership + `relayOrder`, roles, and the round config — the lobby reopens ready
- * to start, and the Facilitator can still change any of it there.
+ * membership + `relayOrder`, and the round config — the lobby reopens with the same
+ * line-up, and the Facilitator can still change any of it there.
+ *
+ * Roles: whoever defused LAST still holds 'defuser' here, and the lobby Defuser
+ * starts the next game — so the seat returns to the front of each `relayOrder` and
+ * the new game runs in the same order as the one that just finished.
  *
  * Reset: everything the finished game accumulated — `roundNumber`, each team's
  * rotation pointer / times / outcomes / equalisation bookkeeping, ready flags, and
@@ -33,7 +37,9 @@ export function restartSession(state: SessionState): SessionState {
 
   const players: Record<string, PlayerInfo> = {};
   for (const [playerId, player] of Object.entries(state.players)) {
-    players[playerId] = { ...player, isReady: false };
+    const starts = player.teamId !== undefined && teams[player.teamId]?.relayOrder[0] === playerId;
+    const role = starts ? 'defuser' : player.role === 'defuser' && player.teamId !== undefined ? 'expert' : player.role;
+    players[playerId] = { ...player, role, isReady: false };
   }
 
   const { activeTeamId: _active, retryingTeamId: _retrying, retryDefuserId: _retryDefuser, ...rest } = state;

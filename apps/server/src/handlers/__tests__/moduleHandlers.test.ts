@@ -23,6 +23,7 @@ import {
   type TestClientSocket,
   type MemoryRedisStore,
   type TestScheduler,
+  readyAll,
 } from './testSocketServer.js';
 
 /**
@@ -157,6 +158,7 @@ describe('MODULE_INTERACT handler (Story 4.7)', () => {
     done = everyone();
     facilitator.emit('TEAM_ASSIGN', { playerId: devonId, teamId: 'A', role: 'expert' });
     await done;
+    await readyAll(store, ack.sessionId);
     done = everyone();
     facilitator.emit('PREPARATION_OPEN');
     await done;

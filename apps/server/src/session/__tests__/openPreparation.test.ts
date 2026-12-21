@@ -92,3 +92,41 @@ describe('openPreparation (Model B, Story 8.11)', () => {
     expect(next.config).toBe(state.config);
   });
 });
+
+describe('openPreparation — the lobby Defuser defuses first', () => {
+  const seated = (status: SessionState['status'], roundNumber: number): SessionState => {
+    const base = lobbyState();
+    const seat = (playerId: string, role: 'defuser' | 'expert') => ({
+      playerId,
+      displayName: playerId,
+      role,
+      teamId: 'A' as const,
+      isReady: true,
+    });
+    return {
+      ...base,
+      status,
+      roundNumber,
+      players: { ...base.players, p1: seat('p1', 'expert'), p2: seat('p2', 'expert'), p3: seat('p3', 'defuser') },
+      teams: {
+        A: { teamId: 'A', relayOrder: ['p1', 'p2', 'p3'], currentDefuserIndex: 0, cumulativeTimeMs: 0, roundTimesMs: [], roundOutcomes: [], equalisationRoundsPlayed: 0 },
+      },
+    };
+  };
+
+  it('moves the pick to the front and keeps the others in assignment order', () => {
+    const state = deepFreeze(seated('lobby', 0));
+    expect(openPreparation(state).teams.A!.relayOrder).toEqual(['p3', 'p1', 'p2']);
+  });
+
+  it('with nobody picked, the first player assigned starts', () => {
+    const state = seated('lobby', 0);
+    state.players.p3!.role = 'expert';
+    expect(openPreparation(state).teams).toBe(state.teams);
+  });
+
+  it('never reorders after the relay has started', () => {
+    const state = seated('between-rounds', 1);
+    expect(openPreparation(state).teams).toBe(state.teams);
+  });
+});

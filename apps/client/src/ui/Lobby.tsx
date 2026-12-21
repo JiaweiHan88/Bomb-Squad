@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ErrorPayload, PlayerInfo, PlayerRole, TeamId } from '@bomb-squad/shared';
-import { undersizedTeams, isSessionFacilitator } from '@bomb-squad/shared';
+import { undersizedTeams, unreadyPlayers, lobbyDefuserId, isSessionFacilitator } from '@bomb-squad/shared';
 import { useGameStore } from '../store/gameStore.js';
 import { selectIsFacilitator } from './selectors.js';
 import { useVoiceStore } from '../store/voiceStore.js';
@@ -15,6 +15,8 @@ import {
   OPEN_PREPARATION,
   PREP_NEEDS_TEAM,
   PREP_TEAM_TOO_SMALL,
+  PREP_WAITING_READY,
+  LOBBY_ROTATION_HINT,
   BRING_THEM_IN,
   SHARE_SUB,
   COPY_LINK,
@@ -70,6 +72,7 @@ const ASSIGN_ERROR_CODES: ReadonlySet<string> = new Set([
   // its error banner owns them too.
   'CANNOT_OPEN_PREP',
   'PREPARATION_OPEN_FAILED',
+  'PLAYERS_NOT_READY',
   // PLAYER_REMOVE rejections (Story 2.7) — facilitator-only control on this surface.
   'INVALID_REMOVAL',
   'PLAYER_REMOVE_FAILED',
@@ -112,7 +115,8 @@ function sortRoster(
  * effect arrives via the room broadcast; no optimistic flips.
  *
  * Story 2.5 adds the last lobby pieces: a self-toggle Ready control + per-row
- * ready indicators (PLAYER_READY → SESSION_STATE; informational, no start gate),
+ * ready indicators (PLAYER_READY → SESSION_STATE; every seated player must be ready
+ * before the facilitator can open preparation),
  * per-row speaker dots driven by `voiceStore.activeSpeakers` (the LobbyMicCheck
  * affordance joins the shared lobby voice room), and the single-player empty
  * state. Ready/indicators/dots derive purely from snapshots — no optimistic flips.
@@ -170,7 +174,13 @@ export default function Lobby() {
   // lone Defuser with no Expert). Uses the SAME shared predicate the server gates
   // on. A single-team session is allowed if its one team has ≥2.
   const tooSmallTeams = undersizedTeams(session);
-  const canOpenPrep = hasPopulatedTeam && tooSmallTeams.length === 0;
+  const waitingOn = unreadyPlayers(session);
+  const canOpenPrep = hasPopulatedTeam && tooSmallTeams.length === 0 && waitingOn.length === 0;
+  const prepHint = !hasPopulatedTeam
+    ? PREP_NEEDS_TEAM
+    : tooSmallTeams.length > 0
+      ? PREP_TEAM_TOO_SMALL
+      : PREP_WAITING_READY(waitingOn.map((p) => p.displayName));
 
   // Clear any stale rejection on the facilitator's own next action — not on
   // room broadcasts, which fire for any participant's activity (a join would
@@ -179,6 +189,15 @@ export default function Lobby() {
   const assign = (playerId: string, teamId: TeamId, role: PlayerRole) => {
     setAssignError(null);
     getSocket().emit('TEAM_ASSIGN', { playerId, teamId, role });
+  };
+
+  // Adding a player to a team must not take the Defuser seat from whoever holds it
+  // (the server refuses that too). Deciding it here keeps a double-click on a team
+  // chip from reading as "add", then "make this one the Defuser".
+  const addToTeam = (player: PlayerInfo, teamId: TeamId, role: PlayerRole) => {
+    const holder = lobbyDefuserId(session, teamId);
+    const seatTaken = holder !== undefined && holder !== player.playerId;
+    assign(player.playerId, teamId, role === 'defuser' && seatTaken ? 'expert' : role);
   };
 
   // Story 2.7: the facilitator removes a player (server re-broadcasts the roster;
@@ -225,6 +244,9 @@ export default function Lobby() {
       <RoundConfigPanel />
       <section className="w-full max-w-xl rounded-lg bg-surface-raised p-8">
         <h2 className="mb-4 font-display text-lg font-semibold">{TEAM_ROSTER}</h2>
+        {isFacilitator && roster.length > 1 && (
+          <p className="mb-3 text-sm text-ink-muted">{LOBBY_ROTATION_HINT}</p>
+        )}
         {assignError !== null && (
           <p role="alert" className="mb-3 text-sm text-led-red">
             {assignError}
@@ -315,7 +337,7 @@ export default function Lobby() {
                           key={teamId}
                           type="button"
                           aria-pressed={player.teamId === teamId}
-                          onClick={() => assign(player.playerId, teamId, rowAssignRole)}
+                          onClick={() => addToTeam(player, teamId, rowAssignRole)}
                           className={`h-7 w-7 cursor-pointer rounded-md border-2 text-xs font-semibold transition-colors ${
                             player.teamId === teamId
                               ? 'border-brass text-ink-primary'
@@ -426,8 +448,8 @@ export default function Lobby() {
           // major phase change, same affordance grammar as other commits.
           <div className="mt-6 flex flex-col items-end gap-2">
             {!canOpenPrep && (
-              <p className="text-sm text-ink-muted">
-                {hasPopulatedTeam && tooSmallTeams.length > 0 ? PREP_TEAM_TOO_SMALL : PREP_NEEDS_TEAM}
+              <p data-testid="prep-hint" className="text-sm text-ink-muted">
+                {prepHint}
               </p>
             )}
             <ConfirmButton

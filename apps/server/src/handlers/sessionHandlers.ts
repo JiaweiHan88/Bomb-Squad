@@ -49,7 +49,7 @@ import { restartSession } from '../session/restartSession.js';
 import type { SessionArchiveRecord } from '../persistence/index.js';
 import { buildScoreboard } from '../round/buildScoreboard.js';
 import { isRelayComplete, pairIndexFor } from '../session/relayComplete.js';
-import { undersizedTeams, isSessionFacilitator } from '@bomb-squad/shared';
+import { undersizedTeams, unreadyPlayers, isSessionFacilitator } from '@bomb-squad/shared';
 import { designateEqualisationVolunteer } from '../session/equalisationVolunteer.js';
 import { pauseSession, resumeSession, canResume, clearDisconnectedPlayer } from '../session/pauseSession.js';
 import { freezeRoundTimers, resumeRoundTimers } from '../timer/pauseTimers.js';
@@ -1140,22 +1140,30 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
           return;
         }
 
-        const next = assignPlayerToTeam(state, parsed);
-        // Idempotent no-op (same team + role re-asserted): the roster already
-        // shows the truth — no persist, no broadcast, no error.
-        if (next === state) return;
+        // Compare-and-set, not load-modify-store: players mark ready WHILE the
+        // Facilitator assigns, and ready now gates the start — a blind write here
+        // would silently undo a teammate's click. `null` = nothing to commit
+        // (idempotent re-assert, or the phase moved on since the checks above).
+        const { result: next } = await deps.redis.updateJSON<SessionState, SessionState | null>(
+          sessionKey(sessionId),
+          (current) => {
+            if (current === null || current.status !== 'lobby') return { commit: false, result: null };
+            const updated = assignPlayerToTeam(current, parsed);
+            return updated === current
+              ? { commit: false, result: null }
+              : { commit: true, value: updated, result: updated };
+          },
+        );
+        if (next === null) return;
 
-        // Persist then emit. Single-key write — nothing partial to roll back.
-        // Same accepted load-modify-store race as SESSION_JOIN (V1 single
-        // process, human-speed lobby actions). No locks/WATCH for this.
-        await deps.redis.setJSON(sessionKey(sessionId), next);
+        // Persist then emit.
         io.to(sessionRoom(sessionId)).emit('SESSION_STATE', next);
         deps.log.info(
           {
             sessionId,
             playerId: parsed.playerId,
             teamId: parsed.teamId,
-            role: parsed.role,
+            role: next.players[parsed.playerId]?.role,
             by: socket.id,
           },
           'player assigned',
@@ -1267,6 +1275,18 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
             });
             return;
           }
+        }
+
+        // Ready gate (bugs-epic8 #1), lobby only: every seated player has marked
+        // ready. Last of the lobby guards so the Facilitator fixes the line-up
+        // before chasing people. A player who left can be removed to clear it.
+        if (state.status === 'lobby' && unreadyPlayers(state).length > 0) {
+          socket.emit('ERROR', {
+            code: 'PLAYERS_NOT_READY',
+            message: 'Everyone on a team must mark ready first.',
+            recoverable: true,
+          });
+          return;
         }
 
         const next = openPreparation(state);
@@ -1545,12 +1565,24 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
           return;
         }
 
-        // Idempotent no-op: re-asserting the current config changes nothing.
-        if (roundConfigEqual(state.config, parsed.config)) return;
+        // Compare-and-set (see TEAM_ASSIGN): a config tweak must not undo a ready
+        // click landing at the same moment. `null` = nothing to commit — the config
+        // is unchanged, or the phase moved on since the checks above.
+        const { result: next } = await deps.redis.updateJSON<SessionState, SessionState | null>(
+          sessionKey(sessionId),
+          (current) => {
+            const configurable =
+              current !== null && (current.status === 'lobby' || current.status === 'between-rounds');
+            if (!configurable || roundConfigEqual(current.config, parsed.config)) {
+              return { commit: false, result: null };
+            }
+            const updated: SessionState = { ...current, config: parsed.config };
+            return { commit: true, value: updated, result: updated };
+          },
+        );
+        if (next === null) return;
 
-        const next: SessionState = { ...state, config: parsed.config };
-        // Persist then emit. Single-key write — nothing partial to roll back.
-        await deps.redis.setJSON(sessionKey(sessionId), next);
+        // Persist then emit.
         io.to(sessionRoom(sessionId)).emit('SESSION_STATE', next);
 
         // Story 9.2 (review): spectatorLifelines toggled OFF→ON re-delivers every

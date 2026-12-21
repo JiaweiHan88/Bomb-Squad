@@ -24,6 +24,7 @@ import {
   type TestSocketServer,
   type TestClientSocket,
   type MemoryRedisStore,
+  readyAll,
 } from './testSocketServer.js';
 
 /**
@@ -168,6 +169,7 @@ describe('Story 9.4 — Spectator Lounge (server)', () => {
     seeded.teams.B = { ...teamB, relayOrder: [...teamB.relayOrder, 'pad-B'] };
     await store.setJSON(sessionKey(sessionId), seeded);
 
+    await readyAll(store, sessionId);
     let done = broadcast();
     facilitator.emit('PREPARATION_OPEN');
     await done;

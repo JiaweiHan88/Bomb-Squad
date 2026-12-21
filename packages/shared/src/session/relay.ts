@@ -1,4 +1,5 @@
-import type { SessionState, TeamId, TeamState } from '../types/index.js';
+import type { PlayerInfo, SessionState, TeamId, TeamState } from '../types/index.js';
+import { isSessionFacilitator } from './facilitator.js';
 
 /**
  * Relay-orchestration predicates (Story 8.9, FR43/FR44). Pure projections of
@@ -57,6 +58,27 @@ export function undersizedTeams(session: SessionState): TeamId[] {
   return (Object.entries(session.teams) as [TeamId, TeamState][])
     .filter(([, team]) => team.relayOrder.length >= 1 && team.relayOrder.length < MIN_TEAM_SIZE)
     .map(([teamId]) => teamId);
+}
+
+/**
+ * Players the lobby start is still waiting on: everyone seated on a team who has
+ * not marked ready. The Facilitator is exempt even when they play (Story 9.5) —
+ * opening preparation IS their "ready". Unassigned players and lounge spectators
+ * never hold up a start. Shared so the Lobby's hint and the server gate agree.
+ */
+export function unreadyPlayers(session: SessionState): PlayerInfo[] {
+  return Object.values(session.players).filter(
+    (p) => p.teamId !== undefined && !p.isReady && !isSessionFacilitator(session, p.playerId),
+  );
+}
+
+/**
+ * The team's lobby Defuser pick — who defuses its FIRST round — or undefined when
+ * nobody holds the role (the first player assigned then starts). `openPreparation`
+ * moves this player to the front of `relayOrder`; the rest keep assignment order.
+ */
+export function lobbyDefuserId(session: SessionState, teamId: TeamId): string | undefined {
+  return session.teams[teamId]?.relayOrder.find((id) => session.players[id]?.role === 'defuser');
 }
 
 /** The longer team's player count — the session's natural round count. 0 if no team. */

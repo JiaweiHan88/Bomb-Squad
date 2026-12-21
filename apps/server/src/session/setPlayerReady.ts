@@ -6,8 +6,8 @@ import type { SessionState } from '@bomb-squad/shared';
  * clock, no randomness — same discipline as assignPlayerToTeam /
  * removePlayerFromSession.
  *
- * `isReady` is informational (the roster reflects it; the facilitator may open
- * preparation regardless), so this reducer owns nothing but the one field.
+ * `isReady` gates leaving the lobby (`unreadyPlayers`) and resuming a disconnect
+ * pause (`canResume`); this reducer owns nothing but the one field.
  *
  * Guard clauses (defensive — the handler checks first, but pure functions never
  * trust):

@@ -1,4 +1,5 @@
 import type { PlayerRole, SessionState, TeamId, TeamState } from '@bomb-squad/shared';
+import { lobbyDefuserId } from '@bomb-squad/shared';
 
 export interface AssignTeamArgs {
   /** Roster key of the target player. Handler-validated to exist; this function guards anyway. */
@@ -21,7 +22,12 @@ export interface AssignTeamArgs {
  * - Moving teams removes the player from the old relayOrder; an emptied team
  *   is deleted, keeping `teams` matching its Partial semantics (a team exists
  *   iff someone is on it).
- * - A role-only change never moves the player's relayOrder position.
+ * - A role-only change never moves the player's relayOrder position
+ *   (`openPreparation` moves the lobby Defuser to the front when the game starts).
+ * - ONE Defuser per team, because the lobby Defuser defuses round 1. Picking a
+ *   teammate as Defuser hands the seat over (the previous one becomes Expert);
+ *   merely JOINING a team whose seat is taken seats the newcomer as Expert, so
+ *   adding players never overrides a pick already made.
  * - `currentDefuserIndex` stays 0: the handler's lobby-phase guard means no
  *   round has ever run when team MOVES execute (TEAM_ASSIGN only moves teams in
  *   the lobby), so there is nothing to clamp here. Story 8.9 resolves the
@@ -49,7 +55,12 @@ export interface AssignTeamArgs {
 export function assignPlayerToTeam(state: SessionState, args: AssignTeamArgs): SessionState {
   const player = state.players[args.playerId];
   if (player === undefined) return state;
-  if (player.teamId === args.teamId && player.role === args.role) return state;
+
+  const holderId = lobbyDefuserId(state, args.teamId);
+  const joining = player.teamId !== args.teamId;
+  const seatTaken = args.role === 'defuser' && holderId !== undefined && holderId !== args.playerId;
+  const role = seatTaken && joining ? 'expert' : args.role;
+  if (!joining && player.role === role) return state;
 
   const teams: Partial<Record<TeamId, TeamState>> = { ...state.teams };
 
@@ -80,12 +91,13 @@ export function assignPlayerToTeam(state: SessionState, args: AssignTeamArgs): S
     ? target
     : { ...target, relayOrder: [...target.relayOrder, args.playerId] };
 
-  return {
-    ...state,
-    players: {
-      ...state.players,
-      [args.playerId]: { ...player, teamId: args.teamId, role: args.role },
-    },
-    teams,
+  const players = {
+    ...state.players,
+    [args.playerId]: { ...player, teamId: args.teamId, role },
   };
+  if (seatTaken && !joining) {
+    players[holderId] = { ...state.players[holderId]!, role: 'expert' };
+  }
+
+  return { ...state, players, teams };
 }

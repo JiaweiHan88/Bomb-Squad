@@ -19,6 +19,7 @@ import {
   type TestSocketServer,
   type TestClientSocket,
   type MemoryRedisStore,
+  readyAll,
 } from './testSocketServer.js';
 
 /**
@@ -161,6 +162,7 @@ describe('LIFELINE_SEND handler', () => {
     done = teamed();
     facilitator.emit('TEAM_ASSIGN', { playerId: devonId, teamId: 'A', role: 'expert' });
     await done;
+    await readyAll(store, ack.sessionId);
     done = teamed();
     facilitator.emit('PREPARATION_OPEN');
     await done;

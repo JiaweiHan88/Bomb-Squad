@@ -1,5 +1,18 @@
-import type { SessionState } from '@bomb-squad/shared';
+import type { SessionState, TeamId, TeamState } from '@bomb-squad/shared';
+import { lobbyDefuserId } from '@bomb-squad/shared';
 import { selectActiveTeam } from './relayComplete.js';
+
+/** Every team's `relayOrder` with its lobby Defuser moved to the front. */
+function withLobbyDefusersFirst(state: SessionState): SessionState['teams'] {
+  let teams = state.teams;
+  for (const [teamId, team] of Object.entries(state.teams) as [TeamId, TeamState][]) {
+    const first = lobbyDefuserId(state, teamId);
+    if (first === undefined || team.relayOrder[0] === first) continue;
+    const relayOrder = [first, ...team.relayOrder.filter((id) => id !== first)];
+    teams = { ...teams, [teamId]: { ...team, relayOrder } };
+  }
+  return teams;
+}
 
 /**
  * Pure transition: lobby | between-rounds → preparation (Story 8.3, FR8).
@@ -24,6 +37,12 @@ import { selectActiveTeam } from './relayComplete.js';
  * The retry path (`retryRound`, not this function) sets `activeTeamId =
  * retryingTeamId` itself and leaves `roundNumber`/pointers untouched.
  *
+ * LOBBY DEFUSER (bugs-epic8 #2 — supersedes Story 8.6's "the lobby pick is
+ * participant-vs-spectator only"): leaving the LOBBY, each team's Defuser pick
+ * moves to the front of its `relayOrder`, so that player defuses the team's first
+ * round. Teammates keep assignment order and everyone still defuses exactly once.
+ * Later rounds never reorder — the rotation is locked once the relay starts.
+ *
  * Prep has no countdown — GDD A9 says facilitator-controlled; the phase ends
  * when the facilitator sends ROUND_START.
  *
@@ -43,5 +62,6 @@ export function openPreparation(state: SessionState): SessionState {
     status: 'preparation',
     roundNumber: state.roundNumber + 1,
     activeTeamId,
+    ...(state.status === 'lobby' ? { teams: withLobbyDefusersFirst(state) } : {}),
   };
 }

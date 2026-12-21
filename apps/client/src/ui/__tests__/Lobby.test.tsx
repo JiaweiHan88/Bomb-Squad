@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockSocket, type MockSocket } from '../../test/mockSocket.js';
 import { makePlayer, makeSession, makeTeam } from '../../test/fixtures.js';
-import { OPEN_PREPARATION, PREP_TEAM_TOO_SMALL, HOST_TAG } from '../copy.js';
+import { OPEN_PREPARATION, PREP_TEAM_TOO_SMALL, PREP_WAITING_READY, HOST_TAG } from '../copy.js';
 import { useGameStore } from '../../store/gameStore.js';
 import { useVoiceStore } from '../../store/voiceStore.js';
 
@@ -140,8 +140,8 @@ describe('Lobby — min-team-size gate (Story 8.9 follow-up)', () => {
     const session = makeSession({
       players: {
         fac: makePlayer({ playerId: 'fac', displayName: 'Faci', role: 'facilitator' }),
-        p1: makePlayer({ playerId: 'p1', displayName: 'Maya', role: 'defuser', teamId: 'A' }),
-        p2: makePlayer({ playerId: 'p2', displayName: 'Mara', role: 'expert', teamId: 'A' }),
+        p1: makePlayer({ playerId: 'p1', displayName: 'Maya', role: 'defuser', teamId: 'A', isReady: true }),
+        p2: makePlayer({ playerId: 'p2', displayName: 'Mara', role: 'expert', teamId: 'A', isReady: true }),
       },
       teams: { A: makeTeam('A', ['p1', 'p2']) },
     });
@@ -150,6 +150,44 @@ describe('Lobby — min-team-size gate (Story 8.9 follow-up)', () => {
 
     expect(screen.queryByText(PREP_TEAM_TOO_SMALL)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: OPEN_PREPARATION })).toBeEnabled();
+  });
+});
+
+describe('Lobby — ready gate and Defuser seat', () => {
+  function seedTeam(maraReady: boolean) {
+    const session = makeSession({
+      players: {
+        fac: makePlayer({ playerId: 'fac', displayName: 'Faci', role: 'facilitator' }),
+        p1: makePlayer({ playerId: 'p1', displayName: 'Maya', role: 'defuser', teamId: 'A', isReady: true }),
+        p2: makePlayer({ playerId: 'p2', displayName: 'Mara', role: 'expert', teamId: 'A', isReady: maraReady }),
+        p3: makePlayer({ playerId: 'p3', displayName: 'Devon', role: 'defuser' }),
+      },
+      teams: { A: makeTeam('A', ['p1', 'p2']) },
+    });
+    useGameStore.setState({ session, myPlayerId: 'fac' });
+    render(<Lobby />);
+  }
+
+  it('disables Open Preparation and names who is not ready (unassigned players do not count)', () => {
+    seedTeam(false);
+    expect(screen.getByRole('button', { name: OPEN_PREPARATION })).toBeDisabled();
+    expect(screen.getByTestId('prep-hint')).toHaveTextContent(PREP_WAITING_READY(['Mara']));
+  });
+
+  it('enables Open Preparation once every seated player is ready', () => {
+    seedTeam(true);
+    expect(screen.getByRole('button', { name: OPEN_PREPARATION })).toBeEnabled();
+    expect(screen.queryByTestId('prep-hint')).not.toBeInTheDocument();
+  });
+
+  it('adding a player to a team with a Defuser seats them as Expert', async () => {
+    const user = userEvent.setup();
+    seedTeam(true);
+    const chips = screen.getByRole('group', { name: 'Assign Devon to a team' });
+    await user.click(within(chips).getByRole('button', { name: 'A' }));
+    expect(mock.emit).toHaveBeenCalledWith('TEAM_ASSIGN', { playerId: 'p3', teamId: 'A', role: 'expert' });
+    await user.click(within(chips).getByRole('button', { name: 'B' }));
+    expect(mock.emit).toHaveBeenCalledWith('TEAM_ASSIGN', { playerId: 'p3', teamId: 'B', role: 'defuser' });
   });
 });
 

@@ -43,12 +43,22 @@ export async function hostSession(page: Page): Promise<string> {
   return (await page.getByTestId('join-code').innerText()).trim();
 }
 
-/** Join via Landing: name, role pick, then the 6-cell code (auto-submits). */
+/** Player: mark yourself ready in the lobby — required before the round can start. */
+export async function markReady(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Mark ready', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Ready', exact: true })).toHaveAttribute('aria-pressed', 'true');
+}
+
+/**
+ * Join via Landing: name, role pick, then the 6-cell code (auto-submits), then
+ * mark ready (pass `ready: false` to stay unready).
+ */
 export async function joinSession(
   page: Page,
   joinCode: string,
   displayName: string,
   role: 'Defuser' | 'Expert' | 'Spectator',
+  { ready = true }: { ready?: boolean } = {},
 ): Promise<void> {
   await page.goto(`${CLIENT_URL}/`);
   await expect(async () => {
@@ -60,6 +70,7 @@ export async function joinSession(
     // In the lobby when the roster testid renders (we're no longer on Landing).
     await expect(page.getByTestId('roster')).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 30_000 });
+  if (ready) await markReady(page);
 }
 
 export interface BotSwarmHandle {

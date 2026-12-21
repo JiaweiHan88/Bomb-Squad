@@ -59,7 +59,10 @@ describe('restartSession', () => {
     expect(next.facilitatorPlayerId).toBe('fac');
     expect(next.config).toEqual(before.config);
     expect(Object.keys(next.players)).toEqual(Object.keys(before.players));
-    expect(next.players.a1).toMatchObject({ teamId: 'A', role: 'defuser', isReady: false });
+    // Al defused last; the seat returns to Ada so the new game runs in the same order.
+    expect(next.players.a0).toMatchObject({ teamId: 'A', role: 'defuser', isReady: false });
+    expect(next.players.a1).toMatchObject({ teamId: 'A', role: 'expert', isReady: false });
+    expect(next.players.b0).toMatchObject({ teamId: 'B', role: 'defuser', isReady: false });
     expect(next.teams.A!.relayOrder).toEqual(['a0', 'a1']);
     expect(next.teams.B!.relayOrder).toEqual(['b0']);
   });

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { ErrorPayload, RoundOutcome, TeamId } from '@bomb-squad/shared';
+import type { ErrorPayload, TeamId } from '@bomb-squad/shared';
 import { buildFinalScoreboard } from '@bomb-squad/shared';
 import { useGameStore } from '../store/gameStore.js';
 import { getSocket } from '../net/socket.js';
 import { formatTimerDisplay } from '../scenes/timerLcd.js';
 import ConfirmButton from './ConfirmButton.js';
+import RoundOutcomeMark from './RoundOutcomeMark.js';
 import { selectIsFacilitator } from './selectors.js';
 import {
   FINAL_EYEBROW,
@@ -13,8 +14,6 @@ import {
   FINAL_DRAW,
   FINAL_COMPLETE,
   FINAL_WINNER_BADGE,
-  FINAL_DEFUSED_LABEL,
-  FINAL_FAILED_LABEL,
   NEW_GAME,
   NEW_GAME_HINT,
   NEW_GAME_WAITING,
@@ -33,10 +32,6 @@ const RESTART_ERROR_CODES: ReadonlySet<string> = new Set([
   'SESSION_NOT_ENDED',
   'SESSION_RESTART_FAILED',
 ]);
-
-function isFailure(outcome: RoundOutcome): boolean {
-  return outcome === 'exploded' || outcome === 'time-expired';
-}
 
 /**
  * Final scoreboard (Story 8.10). Shown to ALL roles once the session reaches
@@ -114,29 +109,21 @@ export default function FinalScoreboard() {
               </header>
 
               <ol className="mb-4 flex flex-col gap-1.5">
-                {team.rounds.map((round, i) => {
-                  const failed = isFailure(round.outcome);
-                  return (
-                    <li
-                      key={i}
-                      data-testid={`final-round-${team.teamId}-${i}`}
-                      className="flex items-center justify-between text-sm text-ink-muted"
-                    >
-                      <span className="flex items-center gap-2 font-mono uppercase tracking-wide">
-                        <span
-                          aria-label={failed ? FINAL_FAILED_LABEL : FINAL_DEFUSED_LABEL}
-                          className={failed ? 'text-led-red' : 'text-led-green'}
-                        >
-                          {failed ? '✗' : '✓'}
-                        </span>
-                        {SCOREBOARD_ROUND_LABEL} {i + 1}
-                      </span>
-                      <span className="font-mono tabular-nums text-ink-primary">
-                        {formatTimerDisplay(round.elapsedMs)}
-                      </span>
-                    </li>
-                  );
-                })}
+                {team.rounds.map((round, i) => (
+                  <li
+                    key={i}
+                    data-testid={`final-round-${team.teamId}-${i}`}
+                    className="flex items-center justify-between text-sm text-ink-muted"
+                  >
+                    <span className="flex items-center gap-2 font-mono uppercase tracking-wide">
+                      <RoundOutcomeMark outcome={round.outcome} />
+                      {SCOREBOARD_ROUND_LABEL} {i + 1}
+                    </span>
+                    <span className="font-mono tabular-nums text-ink-primary">
+                      {formatTimerDisplay(round.elapsedMs)}
+                    </span>
+                  </li>
+                ))}
               </ol>
 
               <div className="flex items-center justify-between border-t border-ink-muted/20 pt-3">

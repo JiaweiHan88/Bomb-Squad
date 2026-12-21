@@ -12,6 +12,7 @@ import {
   expectBetweenRounds,
   hostSession,
   joinSession,
+  markReady,
   openPreparation,
   startNewGame,
   startNextRound,
@@ -61,7 +62,8 @@ test('after a finished game the Facilitator starts another without a new lobby',
     const adaRow = page.getByTestId('roster').locator('li').filter({ hasText: 'Ada' });
     await expect(adaRow.getByRole('button', { name: 'A', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
-    // Game 2 is immediately playable, starts from Ada again, and scores from zero.
+    // Game 2 starts from Ada again once she re-readies, and scores from zero.
+    await markReady(adaPage);
     await openPreparation(page);
     await startTheRound(page);
     await solveWiresBombInBrowser(adaPage);
