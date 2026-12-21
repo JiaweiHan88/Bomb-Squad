@@ -5,9 +5,9 @@ import { useGameStore } from '../../store/gameStore.js';
 import type { ModuleDefuserViewProps } from '../registry.js';
 import { dispatchModuleAction } from '../dispatch.js';
 import { moduleClickHandlers } from '../interaction.js';
+import { WirePlate } from '../WirePlate.js';
 import {
   WIRE_SEQUENCES_MODULE_ID,
-  WIRE_SEQ_COLOR_LABELS,
   WIRE_SEQ_LETTERS,
   WIRE_SEQ_SLOTS,
   type WireSeqColor,
@@ -19,10 +19,10 @@ import {
  * CURRENT panel (data-driven from the generated state): fixed terminals 1/2/3 on
  * the left and A/B/C on the right, with each wire strung between its own pair.
  * Wires cross, so the Defuser must TRACE a wire to learn its letter — never
- * print the letter beside the wire. A redundant colour label sits at the wire's
- * numbered end (colorblind floor — colour is rule-load-bearing; the label is
- * distinct from the A/B/C connection letters). Up/down nav buttons switch panels; a panel indicator
- * shows the position. The solve confirmation is ModuleBay's LED, not chrome.
+ * print the letter beside the wire. Up/down nav buttons switch panels; a panel
+ * indicator shows the position. The solve confirmation is ModuleBay's LED, not
+ * chrome. No colour labels: players are assumed not to be
+ * colorblind.
  *
  * Occurrence counting is global and lives in the reducer — the view never
  * computes it. The view only knows: which panel is visible, and each wire's
@@ -36,7 +36,7 @@ import {
 const WIRE_TINTS: Readonly<Record<WireSeqColor, string>> = {
   red: '#D8402F', // mockup .wire.red gradient mid
   blue: '#3B7BE0', // mockup .wire.blue gradient mid
-  black: '#23202A', // near-bakelite black (label K carries the signal)
+  black: '#23202A', // near-bakelite black
 };
 const LABEL_INK = '#8A8590'; // mockup .wire-lab
 const LETTER_INK = '#E5DDC9'; // bone ink for the load-bearing connection letter
@@ -45,10 +45,9 @@ const NAV_CAP = '#2A2732';
 const NAV_INK = '#E5DDC9';
 
 const WIRE_RADIUS = 0.013;
-/** Light rim around each wire: a black wire must stay traceable on the dark plate. */
+/** Light rim around each wire: crossing black wires must stay traceable. */
 const OUTLINE_RADIUS = 0.0165;
 const ROW_SPAN = 0.3; // vertical span of the three terminal rows
-const LABEL_X = -0.355; // colour label, far left
 const NUMBER_X = -0.3; // terminal number 1/2/3
 const LEFT_X = -0.235; // left terminal
 const RIGHT_X = 0.175; // right terminal
@@ -105,6 +104,12 @@ export function WireSequencesDefuserView({ moduleIndex }: ModuleDefuserViewProps
 
   return (
     <group>
+      <WirePlate
+        width={RIGHT_X - LEFT_X + 0.03}
+        height={ROW_SPAN + 0.07}
+        x={(LEFT_X + RIGHT_X) / 2}
+      />
+
       {/* Panel indicator — top of the module. */}
       <Text
         font="/fonts/jetbrains-mono-700.ttf"
@@ -165,18 +170,6 @@ export function WireSequencesDefuserView({ moduleIndex }: ModuleDefuserViewProps
         );
         return (
           <group key={wire.slot}>
-            {/* Colour redundancy label (never colour alone). */}
-            <Text
-              font="/fonts/jetbrains-mono-700.ttf"
-              fontSize={0.045}
-              color={LABEL_INK}
-              anchorX="center"
-              anchorY="middle"
-              position={[LABEL_X, y1, 0.02]}
-            >
-              {WIRE_SEQ_COLOR_LABELS[wire.color]}
-            </Text>
-
             {/* name = e2e projection target (TD-6); module-scoped GLOBAL index,
                 render-only. Local +x runs along the wire, number → letter. */}
             <group

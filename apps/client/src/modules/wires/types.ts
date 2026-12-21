@@ -6,7 +6,6 @@
 export {
   WIRES_MODULE_ID,
   WIRE_COLORS,
-  WIRE_COLOR_LABELS,
   isWiresAction,
   type WireColor,
   type WiresAction,

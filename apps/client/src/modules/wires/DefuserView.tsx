@@ -1,11 +1,11 @@
 import { useCallback, useMemo } from 'react';
-import { Text } from '@react-three/drei';
 import { useGameStore } from '../../store/gameStore.js';
 import type { ModuleDefuserViewProps } from '../registry.js';
 import { dispatchModuleAction } from '../dispatch.js';
 import { moduleClickHandlers } from '../interaction.js';
+import { WirePlate } from '../WirePlate.js';
 import { useOptimisticPreFlash } from '../useOptimisticPreFlash.js';
-import { WIRES_MODULE_ID, WIRE_COLOR_LABELS, type WireColor, type WiresState } from './types.js';
+import { WIRES_MODULE_ID, type WireColor, type WiresState } from './types.js';
 
 /**
  * Wires DefuserView — R3F rendering ONLY, zero game logic. Layout is fully
@@ -13,8 +13,8 @@ import { WIRES_MODULE_ID, WIRE_COLOR_LABELS, type WireColor, type WiresState } f
  * the solve confirmation is ModuleBay's LED, not module chrome.
  *
  * Visual spec: mockup "3. Defuser Bomb View" Wires module — horizontal wire
- * rows between end grommets, a mono letter label per row (the colorblind
- * floor: colour is never the only signal), cut wires as two severed stubs.
+ * rows between end grommets, cut wires as two severed stubs. Colour is the only
+ * signal: players are assumed not to be colorblind.
  *
  * Body budget: the bay faceplate is 0.8×0.55 and ModuleBay mounts this group
  * at [0, -0.04, faceZ] — keep geometry within ~0.7×0.4, shallow z.
@@ -26,16 +26,14 @@ const WIRE_TINTS: Readonly<Record<WireColor, string>> = {
   white: '#E5DDC9', // mockup .wire.white gradient mid
   blue: '#3B7BE0', // mockup .wire.blue gradient mid
   yellow: '#E0B53C', // brass-adjacent yellow, distinct from white at low light
-  black: '#23202A', // near-bakelite black (label K carries the signal)
+  black: '#23202A', // near-bakelite black
 };
-const LABEL_INK = '#8A8590'; // mockup .wire-lab
 const GROMMET = '#5A5560'; // mockup grommet gray
 
 const WIRE_LENGTH = 0.5;
 const WIRE_RADIUS = 0.016;
 const ROW_SPAN = 0.34; // total vertical span available for wire rows
-const LABEL_X = -0.31;
-const WIRE_X = 0.03; // wire centreline (labels sit left of the grommets)
+const WIRE_X = 0; // wire centreline
 
 function selectWiresData(moduleIndex: number) {
   return (s: ReturnType<typeof useGameStore.getState>): WiresState | null => {
@@ -81,6 +79,7 @@ export function WiresDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
 
   return (
     <group>
+      <WirePlate width={WIRE_LENGTH + 0.06} height={ROW_SPAN + 0.08} x={WIRE_X} />
       {data.wires.map((wire, wireIndex) => {
         const y = topY - wireIndex * spacing;
         const tint = WIRE_TINTS[wire.color];
@@ -114,18 +113,6 @@ export function WiresDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
         });
         return (
           <group key={wireIndex} position={[0, y, 0.02]}>
-            {/* Letter label — pattern/label redundancy (never colour alone). */}
-            <Text
-              font="/fonts/jetbrains-mono-700.ttf"
-              fontSize={0.045}
-              color={LABEL_INK}
-              anchorX="center"
-              anchorY="middle"
-              position={[LABEL_X, 0, 0]}
-            >
-              {WIRE_COLOR_LABELS[wire.color]}
-            </Text>
-
             {/* name = e2e projection target (TD-6); module-scoped, render-only. */}
             <group name={`m${moduleIndex}-wire-${wireIndex}`} position={[WIRE_X, 0, 0]} {...cut}>
               {severed ? (

@@ -27,18 +27,6 @@ export const WIRE_SEQ_SLOTS = 3;
 export type WireSeqColor = (typeof WIRE_SEQ_COLORS)[number];
 export type WireSeqLetter = (typeof WIRE_SEQ_LETTERS)[number];
 
-/**
- * Colorblind redundancy label rendered beside each wire's colour (colour is
- * rule-load-bearing, so it must never be the only signal — the `wires`
- * convention). Deliberately DISTINCT from the A/B/C connection letters: `U` for
- * bl“U”e and `K` for blac“K” avoid colliding with a connection letter of `B`.
- */
-export const WIRE_SEQ_COLOR_LABELS: Readonly<Record<WireSeqColor, string>> = {
-  red: 'R',
-  blue: 'U',
-  black: 'K',
-};
-
 export interface WireSeqWire {
   readonly color: WireSeqColor;
   /** 0-based left terminal the wire starts at (0 → "1" … 2 → "3"). */

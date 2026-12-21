@@ -8,7 +8,6 @@ export {
   WIRE_SEQ_COLORS,
   WIRE_SEQ_LETTERS,
   WIRE_SEQ_SLOTS,
-  WIRE_SEQ_COLOR_LABELS,
   CUT_RULES,
   MAX_OCCURRENCE,
   isWireSequencesAction,

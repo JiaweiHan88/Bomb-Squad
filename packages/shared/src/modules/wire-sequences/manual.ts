@@ -3,14 +3,13 @@ import {
   CUT_RULES,
   WIRE_SEQUENCES_MODULE_ID,
   WIRE_SEQ_COLORS,
-  WIRE_SEQ_COLOR_LABELS,
   type WireSeqColor,
 } from './types.js';
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
-/** Locale-keyed prose. Answer cells (connection letters), ordinals, colour names
- *  and labels are locale-invariant literal tokens. */
+/** Locale-keyed prose. Answer cells (connection letters), ordinals and colour
+ *  names are locale-invariant literal tokens. */
 const TEXT = {
   en: {
     title: 'Wire Sequences',
@@ -33,12 +32,6 @@ const TEXT = {
     warning:
       'Do not switch to the next panel until you are sure that you have cut ' +
       'all necessary wires on the current panel. Moving on too early is a strike.',
-    confirmHeading: 'Confirming colours',
-    confirmBody:
-      'Every wire carries a printed colour label, so colour is never the ' +
-      'only signal. The labels are distinct from the A/B/C connection ' +
-      'letters — if a colour is in doubt, read its label aloud.',
-    confirmHeaders: ['Colour', 'Label'],
     or: (a: string, b: string) => `${a} or ${b}`,
     orList: (init: string[], last: string) => `${init.join(', ')} or ${last}`,
   },
@@ -61,17 +54,10 @@ const TEXT = {
     warning:
       '在确定已剪断当前线板上所有需要剪断的导线之前，不要切换到下一块线板。' +
       '过早切换会记一次失误。',
-    confirmHeading: '确认颜色',
-    confirmBody:
-      '每根导线都印有颜色标签，因此颜色绝不是唯一的判断依据。这些标签与 A/B/C' +
-      '连接端子字母不同——若某个颜色难以辨认，读出它的标签。',
-    confirmHeaders: ['颜色', '标签'],
     or: (a: string, b: string) => `${a} 或 ${b}`,
     orList: (init: string[], last: string) => `${init.join('、')} 或 ${last}`,
   },
 } as const;
-
-const capitalize = (word: string): string => word[0].toUpperCase() + word.slice(1);
 
 /**
  * Structured manual content — NEVER raw HTML or untyped JSX (project rule). The
@@ -114,14 +100,6 @@ export function getWireSequencesManualPages(locale: Locale = 'en'): ManualPage[]
           content: t.warning,
         },
         ...colorSections,
-        {
-          heading: t.confirmHeading,
-          content: t.confirmBody,
-          table: {
-            headers: [...t.confirmHeaders],
-            rows: WIRE_SEQ_COLORS.map((color) => [capitalize(color), WIRE_SEQ_COLOR_LABELS[color]]),
-          },
-        },
       ],
     },
   ];

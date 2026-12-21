@@ -16,10 +16,9 @@ import {
  * is fully data-driven from the generated wires array (count, per-wire
  * attributes, cut flags); the solve confirmation is ModuleBay's LED.
  *
- * COLORBLIND FLOOR (AC4, NFR11/UX-DR14): each wire carries four attributes
- * (red stripe / blue stripe / star / LED). Colour is NEVER the only signal —
- * every attribute is shown as an explicit LABEL token that is present or a
- * dim "—" when absent, so the readout is legible without perceiving hue.
+ * Each wire carries four attributes. The red / blue stripes are read off the
+ * wire itself (players are assumed not to be colorblind); star and LED also
+ * show a label token, or a dim "—" when absent.
  *
  * Body budget: the bay faceplate is 0.8×0.55; keep geometry within ~0.7×0.4.
  */
@@ -35,22 +34,19 @@ const LABEL_DIM = '#5A5560'; // absent-attribute placeholder
 const GROMMET = '#5A5560';
 
 const ROW_SPAN = 0.34; // total vertical span available for wire rows
-const WIRE_LENGTH = 0.32;
+const WIRE_LENGTH = 0.42;
 const WIRE_RADIUS = 0.016;
-const WIRE_X = 0.16; // wire centreline (attribute readout sits to its left)
-// Four attribute-token x positions, left of the wire.
-const TOKEN_X = [-0.34, -0.27, -0.2, -0.11] as const;
+const WIRE_X = 0.11; // wire centreline (star / LED readout sits to its left)
+const STRIPE_LENGTH = 0.07;
+// Star and LED token x positions, left of the wire.
+const TOKEN_X = [-0.29, -0.19] as const;
 
 /**
- * Ordered attribute descriptors: [label-when-present, accessor]. Labels are
- * plain ASCII letter tokens (RS/BS/ST/LED) — the bundled jetbrains-mono-700
- * WebGL font has no ★ (U+2605) glyph, so a symbol token would render as tofu
- * and silently defeat the AC4 colourblind floor. 'ST' matches the manual's
- * "Star" column and the RS/BS/LED convention.
+ * Ordered token descriptors: [label-when-present, accessor]. Plain ASCII — the
+ * bundled jetbrains-mono-700 WebGL font has no ★ (U+2605) glyph. 'ST' matches
+ * the manual's "Star" column.
  */
 const ATTRS: ReadonlyArray<{ label: string; get: (a: WireAttributes) => boolean }> = [
-  { label: 'RS', get: (a) => a.redStripe },
-  { label: 'BS', get: (a) => a.blueStripe },
   { label: 'ST', get: (a) => a.star },
   { label: 'LED', get: (a) => a.led },
 ];
@@ -60,6 +56,16 @@ function selectComplicatedWiresData(moduleIndex: number) {
     const mod = s.bomb?.modules[moduleIndex];
     return mod?.moduleId === COMPLICATED_WIRES_MODULE_ID ? (mod.data as ComplicatedWiresState) : null;
   };
+}
+
+/** A stripe wrapped around its parent wire segment, `y` along that segment. */
+function StripeBand({ color, y = 0 }: { color: string; y?: number }) {
+  return (
+    <mesh position={[0, y, 0]}>
+      <cylinderGeometry args={[WIRE_RADIUS + 0.004, WIRE_RADIUS + 0.004, STRIPE_LENGTH, 8]} />
+      <meshStandardMaterial color={color} />
+    </mesh>
+  );
 }
 
 export function ComplicatedWiresDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
@@ -106,8 +112,7 @@ export function ComplicatedWiresDefuserView({ moduleIndex }: ModuleDefuserViewPr
         });
         return (
           <group key={wireIndex} position={[0, y, 0.02]}>
-            {/* Attribute readout — LABEL redundancy (never colour alone).
-                Present → the glyph in bright ink; absent → a dim "—". */}
+            {/* Star / LED readout. Present → the glyph in bright ink; absent → a dim "—". */}
             {ATTRS.map((attr, i) => {
               const present = attr.get(wire.attrs);
               return (
@@ -126,7 +131,7 @@ export function ComplicatedWiresDefuserView({ moduleIndex }: ModuleDefuserViewPr
             })}
 
             {/* LED pip — reads on/off by fill AND the adjacent "LED" token. */}
-            <mesh position={[TOKEN_X[3], 0.032, 0]}>
+            <mesh position={[TOKEN_X[1], 0.032, 0]}>
               <sphereGeometry args={[0.01, 12, 12]} />
               <meshStandardMaterial
                 color={wire.attrs.led ? LED_ON : LED_OFF}
@@ -142,10 +147,12 @@ export function ComplicatedWiresDefuserView({ moduleIndex }: ModuleDefuserViewPr
                   <mesh position={[-WIRE_LENGTH / 4, -0.01, 0]} rotation={[0, 0, Math.PI / 2 - 0.25]}>
                     <cylinderGeometry args={[WIRE_RADIUS, WIRE_RADIUS, WIRE_LENGTH / 2 - 0.03, 8]} />
                     <meshStandardMaterial color={WIRE_BASE} />
+                    {wire.attrs.redStripe ? <StripeBand color={RED_TINT} /> : null}
                   </mesh>
                   <mesh position={[WIRE_LENGTH / 4, -0.01, 0]} rotation={[0, 0, Math.PI / 2 + 0.25]}>
                     <cylinderGeometry args={[WIRE_RADIUS, WIRE_RADIUS, WIRE_LENGTH / 2 - 0.03, 8]} />
                     <meshStandardMaterial color={WIRE_BASE} />
+                    {wire.attrs.blueStripe ? <StripeBand color={BLUE_TINT} /> : null}
                   </mesh>
                 </>
               ) : (
@@ -153,24 +160,12 @@ export function ComplicatedWiresDefuserView({ moduleIndex }: ModuleDefuserViewPr
                   <mesh rotation={[0, 0, Math.PI / 2]}>
                     <cylinderGeometry args={[WIRE_RADIUS, WIRE_RADIUS, WIRE_LENGTH, 8]} />
                     <meshStandardMaterial color={WIRE_BASE} />
+                    {/* Bands sit where the severed stubs carry them (local +y = −x). */}
+                    {wire.attrs.redStripe ? <StripeBand color={RED_TINT} y={WIRE_LENGTH / 4} /> : null}
+                    {wire.attrs.blueStripe ? <StripeBand color={BLUE_TINT} y={-WIRE_LENGTH / 4} /> : null}
                   </mesh>
-                  {/* Stripe bands — visual flavour; the RS/BS tokens carry the
-                      authoritative signal, so a colourblind player is unaffected. */}
-                  {wire.attrs.redStripe ? (
-                    <mesh position={[-WIRE_LENGTH / 4, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-                      <cylinderGeometry args={[WIRE_RADIUS + 0.004, WIRE_RADIUS + 0.004, 0.05, 8]} />
-                      <meshStandardMaterial color={RED_TINT} />
-                    </mesh>
-                  ) : null}
-                  {wire.attrs.blueStripe ? (
-                    <mesh position={[WIRE_LENGTH / 4, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-                      <cylinderGeometry args={[WIRE_RADIUS + 0.004, WIRE_RADIUS + 0.004, 0.05, 8]} />
-                      <meshStandardMaterial color={BLUE_TINT} />
-                    </mesh>
-                  ) : null}
-                  {/* Star mark sits on the wire when present (flavour only; the
-                      'ST' token carries the authoritative signal). Uses '*' — the
-                      bundled font has no ★ glyph and would render tofu. */}
+                  {/* Star mark above the wire. Uses '*' — the bundled font has no
+                      ★ glyph and would render tofu. */}
                   {wire.attrs.star ? (
                     <Text
                       font="/fonts/jetbrains-mono-700.ttf"

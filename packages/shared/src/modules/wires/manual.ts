@@ -1,9 +1,9 @@
 import type { Locale, ManualPage, ManualSection } from '../../types/index.js';
-import { WIRES_MODULE_ID, WIRE_COLORS, WIRE_COLOR_LABELS } from './types.js';
+import { WIRES_MODULE_ID } from './types.js';
 import { WIRES_RULES } from './solve.js';
 
 /** Locale-keyed prose. Rule-table row values (condition/action text, colour
- *  names, letter labels) are locale-invariant — the Defuser reads them off the
+ *  names) are locale-invariant — the Defuser reads them off the
  *  English bomb. */
 const TEXT = {
   en: {
@@ -16,12 +16,6 @@ const TEXT = {
       'the rules differ for every wire count. Apply the first rule that ' +
       'matches, reading top to bottom. Wire positions are counted from the ' +
       'top, starting at 1. A severed wire cannot be un-cut.',
-    confirmHeading: 'Confirming colours',
-    confirmBody:
-      'Every wire carries a printed letter label beside it, so colour is ' +
-      'never the only signal. If a colour is in doubt, have the Defuser ' +
-      'read the letter aloud.',
-    confirmHeaders: ['Label', 'Colour'],
   },
   zh: {
     title: '接线 (Wires)',
@@ -32,15 +26,8 @@ const TEXT = {
       '再套用下面对应数量的表格——不同导线数量的规则不同。从上到下阅读，套用' +
       '第一条匹配的规则。导线位置从最上方开始编号，第一根为 1。剪断的导线无法' +
       '复原。',
-    confirmHeading: '确认颜色',
-    confirmBody:
-      '每根导线旁都印有一个字母标签，因此颜色绝不是唯一的判断依据。若某个' +
-      '颜色难以辨认，让拆弹手读出对应的字母。',
-    confirmHeaders: ['字母', '颜色'],
   },
 } as const;
-
-const capitalize = (word: string): string => word[0].toUpperCase() + word.slice(1);
 
 /**
  * Structured manual content — NEVER raw HTML or untyped JSX (project rule).
@@ -68,14 +55,6 @@ export function getWiresManualPages(locale: Locale = 'en'): ManualPage[] {
           content: t.intro,
         },
         ...ruleSections,
-        {
-          heading: t.confirmHeading,
-          content: t.confirmBody,
-          table: {
-            headers: [...t.confirmHeaders],
-            rows: WIRE_COLORS.map((color) => [WIRE_COLOR_LABELS[color], capitalize(color)]),
-          },
-        },
       ],
     },
   ];

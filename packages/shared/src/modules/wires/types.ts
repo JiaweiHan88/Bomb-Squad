@@ -19,20 +19,6 @@ export const WIRE_COLORS = ['red', 'white', 'blue', 'yellow', 'black'] as const;
 
 export type WireColor = (typeof WIRE_COLORS)[number];
 
-/**
- * Mono letter label rendered beside each wire (colorblind floor: colour is
- * never the only signal — DESIGN.md accessibility gate). K for black avoids
- * the B collision with blue; the manual documents the same lettering so both
- * sides of the information asymmetry share it.
- */
-export const WIRE_COLOR_LABELS: Readonly<Record<WireColor, string>> = {
-  red: 'R',
-  white: 'W',
-  blue: 'B',
-  yellow: 'Y',
-  black: 'K',
-};
-
 export interface WiresWire {
   readonly color: WireColor;
   /** A severed wire stays severed until MODULE_RESET (cuts are physical). */

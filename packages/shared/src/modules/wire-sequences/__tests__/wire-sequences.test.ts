@@ -5,7 +5,6 @@ import {
   MAX_OCCURRENCE,
   WIRE_SEQUENCES_MODULE_ID,
   WIRE_SEQ_COLORS,
-  WIRE_SEQ_COLOR_LABELS,
   WIRE_SEQ_LETTERS,
   isWireSequencesAction,
   type WireSeqColor,
@@ -418,10 +417,11 @@ describe('isWireSequencesAction', () => {
 // ---- manual ↔ solver share the constant (Task 7) ----------------------------
 
 describe('getWireSequencesManualPages — renders exactly CUT_RULES (no divergence)', () => {
-  it('one chapter with the three colour tables + a colour-label table', () => {
+  it('one chapter with exactly the three colour tables', () => {
     const pages = getWireSequencesManualPages();
     expect(pages).toHaveLength(1);
     expect(pages[0].chapterId).toBe(WIRE_SEQUENCES_MODULE_ID);
+    expect(pages[0].sections.filter((s) => s.table)).toHaveLength(WIRE_SEQ_COLORS.length);
   });
 
   it('warns against switching panels early, in every locale', () => {
@@ -441,20 +441,6 @@ describe('getWireSequencesManualPages — renders exactly CUT_RULES (no divergen
       expect(section?.table).toBeDefined();
       const answers = section!.table!.rows.map((r) => r[1]);
       expect(answers).toEqual(CUT_RULES[color].map(format));
-    }
-  });
-
-  it('the colour-label table matches WIRE_SEQ_COLOR_LABELS (colorblind floor)', () => {
-    const [page] = getWireSequencesManualPages();
-    const section = page.sections.find((s) => s.heading === 'Confirming colours');
-    const rows = section!.table!.rows;
-    for (const color of WIRE_SEQ_COLORS) {
-      const row = rows.find((r) => r[0].toLowerCase() === color);
-      expect(row?.[1]).toBe(WIRE_SEQ_COLOR_LABELS[color]);
-    }
-    // labels must not collide with the A/B/C connection letters
-    for (const color of WIRE_SEQ_COLORS) {
-      expect(WIRE_SEQ_LETTERS).not.toContain(WIRE_SEQ_COLOR_LABELS[color]);
     }
   });
 });

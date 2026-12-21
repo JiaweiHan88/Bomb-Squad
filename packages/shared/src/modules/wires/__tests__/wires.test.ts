@@ -3,7 +3,6 @@ import type { BombContext, ModuleState } from '../../../types/index.js';
 import {
   WIRES_MODULE_ID,
   WIRE_COLORS,
-  WIRE_COLOR_LABELS,
   type WireColor,
   type WiresState,
   type WiresAction,
@@ -293,7 +292,6 @@ describe('isWiresAction', () => {
 describe('getWiresManualPages — generated from the same rule data as solveWires', () => {
   const pages = getWiresManualPages();
   const sections = pages[0].sections;
-  // Rule tables carry the '#' column; the colour-label table does not.
   const tables = sections.filter((s) => s.table?.headers[0] === '#');
 
   it('is a single wires chapter with all four per-count rule tables', () => {
@@ -314,15 +312,7 @@ describe('getWiresManualPages — generated from the same rule data as solveWire
     });
   });
 
-  it('documents the colorblind letter labels for all five colours (K = black)', () => {
-    const labelSection = sections.find((s) => s.table?.headers.includes('Label'));
-    expect(labelSection).toBeDefined();
-    const rows = labelSection!.table!.rows;
-    expect(rows).toHaveLength(WIRE_COLORS.length);
-    expect(WIRE_COLOR_LABELS.black).toBe('K');
-    expect(WIRE_COLOR_LABELS.blue).toBe('B');
-    for (const color of WIRE_COLORS) {
-      expect(rows.some((row) => row.includes(WIRE_COLOR_LABELS[color]))).toBe(true);
-    }
+  it('has no letter-label key — the bomb prints no colour letters', () => {
+    expect(sections.filter((s) => s.table)).toHaveLength(tables.length);
   });
 });
