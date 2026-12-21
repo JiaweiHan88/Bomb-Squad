@@ -31,14 +31,14 @@ export type MemoryStageRules = Readonly<Record<MemoryDigit, MemoryInstruction>>;
  * not re-derive from memory).
  */
 export const MEMORY_RULES: readonly MemoryStageRules[] = [
-  // Stage 1 — remember position pressed.
+  // Stage 1 — remember position and label pressed.
   {
     1: { kind: 'position', value: 2 },
     2: { kind: 'position', value: 2 },
     3: { kind: 'position', value: 3 },
     4: { kind: 'position', value: 4 },
   },
-  // Stage 2 — remember position pressed.
+  // Stage 2 — remember position and label pressed.
   {
     1: { kind: 'label', value: 4 },
     2: { kind: 'samePosition', stage: 1 },
@@ -52,7 +52,7 @@ export const MEMORY_RULES: readonly MemoryStageRules[] = [
     3: { kind: 'position', value: 3 },
     4: { kind: 'label', value: 4 },
   },
-  // Stage 4 — remember position pressed.
+  // Stage 4 — remember label pressed.
   {
     1: { kind: 'samePosition', stage: 1 },
     2: { kind: 'position', value: 1 },

@@ -73,9 +73,43 @@ describe('KEYPAD_COLUMNS / KEYPAD_SYMBOLS — table integrity (AC1, AC3)', () =>
   });
 
   it('symbols recur across columns (the uniqueness crux exists in the data)', () => {
-    // e.g. lambda-italic appears in cols 1, 2 and 3.
+    // e.g. lambda-italic appears in cols 1 and 3.
     const cols = KEYPAD_COLUMNS.map((c, i) => (c.includes('lambda-italic') ? i : -1)).filter((i) => i >= 0);
-    expect(cols).toEqual([0, 1, 2]);
+    expect(cols).toEqual([0, 2]);
+  });
+
+  it('pins which cells share a symbol with another column (manual p.7)', () => {
+    // [symbol, [column, row] cells], 0-based. Hard-coded independently of the
+    // table: each recurring symbol must be ONE id everywhere it appears, or the
+    // columns look less ambiguous than the reference page.
+    const SHARED: ReadonlyArray<readonly [SymbolId, ReadonlyArray<readonly [number, number]>]> = [
+      ['q-mirror', [[0, 0], [1, 1]]],
+      ['lambda-italic', [[0, 2], [2, 5]]],
+      ['hz-crossed', [[0, 4], [3, 3]]],
+      ['psi-tail', [[0, 5], [1, 5]]],
+      ['paren-dot', [[0, 6], [1, 2]]],
+      ['e-umlaut', [[1, 0], [5, 1]]],
+      ['omega-macron', [[1, 3], [2, 2]]],
+      ['star-hollow', [[1, 4], [2, 6]]],
+      ['question-upside', [[1, 6], [3, 5]]],
+      ['zhe', [[2, 3], [3, 4]]],
+      ['be-cyrillic', [[3, 0], [5, 0]]],
+      ['pilcrow', [[3, 1], [4, 4]]],
+      ['hard-sign', [[3, 2], [4, 2]]],
+      ['dots', [[3, 6], [4, 1]]],
+      ['psi', [[4, 0], [5, 4]]],
+    ];
+    const cells = new Map<SymbolId, [number, number][]>();
+    KEYPAD_COLUMNS.forEach((col, c) =>
+      col.forEach((sym, r) => cells.set(sym, [...(cells.get(sym) ?? []), [c, r]])),
+    );
+    expect(new Map([...cells].filter(([, at]) => at.length > 1))).toEqual(new Map(SHARED));
+    expect(cells.size).toBe(KEYPAD_SYMBOLS.length); // no orphan ids
+  });
+
+  it('no two symbols render as the same glyph', () => {
+    const glyphs = KEYPAD_SYMBOLS.map((id) => KEYPAD_SYMBOL_GLYPHS[id].glyph);
+    expect(new Set(glyphs).size).toBe(glyphs.length);
   });
 
   it('no two columns share KEY_COUNT or more symbols — the invariant that makes every 4-subset unambiguous (AC1)', () => {

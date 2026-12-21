@@ -52,26 +52,26 @@ const armed = (
 };
 
 /**
- * The GDD 16-row truth table hard-coded INDEPENDENTLY of COMPLICATED_WIRES_TABLE
+ * The 16 regions of the manual p.13 Venn diagram, hard-coded INDEPENDENTLY of COMPLICATED_WIRES_TABLE
  * (a transcription typo in the constant must fail this — do not import the
  * constant to build it). Tuples: [red, blue, star, led, code].
  */
 const EXPECTED: ReadonlyArray<readonly [boolean, boolean, boolean, boolean, CutCode]> = [
   [false, false, false, false, 'C'],
-  [false, false, false, true, 'C'],
-  [false, false, true, false, 'S'],
-  [false, false, true, true, 'S'],
+  [false, false, false, true, 'D'],
+  [false, false, true, false, 'C'],
+  [false, false, true, true, 'B'],
   [false, true, false, false, 'S'],
-  [false, true, false, true, 'D'],
-  [false, true, true, false, 'B'],
+  [false, true, false, true, 'P'],
+  [false, true, true, false, 'D'],
   [false, true, true, true, 'P'],
-  [true, false, false, false, 'C'],
+  [true, false, false, false, 'S'],
   [true, false, false, true, 'B'],
-  [true, false, true, false, 'S'],
-  [true, false, true, true, 'C'],
+  [true, false, true, false, 'C'],
+  [true, false, true, true, 'B'],
   [true, true, false, false, 'S'],
-  [true, true, false, true, 'D'],
-  [true, true, true, false, 'B'],
+  [true, true, false, true, 'S'],
+  [true, true, true, false, 'P'],
   [true, true, true, true, 'D'],
 ];
 
@@ -222,8 +222,8 @@ describe('complicatedWiresReducer — contract obligations (frozen inputs throug
   //   idx0 = C (should cut), idx1 = S even (should cut), idx2 = D (should NOT cut).
   const LAYOUT: readonly WireAttributes[] = [
     attrs(false, false, false, false), // C  → cut
-    attrs(false, false, true, false), //  S  → even → cut
-    attrs(false, true, false, true), //   D  → do not cut
+    attrs(true, false, false, false), //  S  → even → cut
+    attrs(false, false, false, true), //  D  → do not cut
   ];
   const SHOULD_CUT = [0, 1];
   const SHOULD_NOT_CUT = 2;

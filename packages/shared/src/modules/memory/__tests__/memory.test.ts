@@ -357,4 +357,20 @@ describe('getMemoryManualPages — renders the same constant the solver reads', 
       }
     }
   });
+
+  it('each stage hint names exactly what later stages refer back to', () => {
+    for (let s = 1; s < MEMORY_STAGE_COUNT; s++) {
+      const later = MEMORY_RULES.slice(s).flatMap((rules) => MEMORY_DIGITS.map((d) => rules[d]));
+      const needs = (kind: MemoryInstruction['kind']) =>
+        later.some((i) => i.kind === kind && 'stage' in i && i.stage === s);
+      for (const [locale, heading, position, label] of [
+        ['en', `Stage ${s}`, 'position', 'label'],
+        ['zh', `第 ${s} 阶段`, '位置', '标签'],
+      ] as const) {
+        const hint = getMemoryManualPages(locale)[0].sections.find((sec) => sec.heading === heading)!.content;
+        expect(hint.includes(position)).toBe(needs('samePosition'));
+        expect(hint.includes(label)).toBe(needs('sameLabel'));
+      }
+    }
+  });
 });

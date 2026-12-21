@@ -26,27 +26,28 @@ export interface ComplicatedWiresRow {
 }
 
 /**
- * All 16 attribute combinations → code. Transcribed VERBATIM from the GDD's
- * truth-table expansion (do not re-derive from memory). Row order is the
+ * All 16 attribute combinations → code. Mirrors the GDD's truth-table expansion,
+ * whose authority is the Venn diagram on manual p.13 (re-read region by region
+ * 2026-12-21, correcting 10 rows — do not re-derive from memory). Row order is the
  * natural 4-bit count of (red, blue, star, led) with led the least-significant
  * bit — every 2^4 combination appears exactly once.
  */
 export const COMPLICATED_WIRES_TABLE: ReadonlyArray<ComplicatedWiresRow> = [
   { redStripe: false, blueStripe: false, star: false, led: false, code: 'C' },
-  { redStripe: false, blueStripe: false, star: false, led: true, code: 'C' },
-  { redStripe: false, blueStripe: false, star: true, led: false, code: 'S' },
-  { redStripe: false, blueStripe: false, star: true, led: true, code: 'S' },
+  { redStripe: false, blueStripe: false, star: false, led: true, code: 'D' },
+  { redStripe: false, blueStripe: false, star: true, led: false, code: 'C' },
+  { redStripe: false, blueStripe: false, star: true, led: true, code: 'B' },
   { redStripe: false, blueStripe: true, star: false, led: false, code: 'S' },
-  { redStripe: false, blueStripe: true, star: false, led: true, code: 'D' },
-  { redStripe: false, blueStripe: true, star: true, led: false, code: 'B' },
+  { redStripe: false, blueStripe: true, star: false, led: true, code: 'P' },
+  { redStripe: false, blueStripe: true, star: true, led: false, code: 'D' },
   { redStripe: false, blueStripe: true, star: true, led: true, code: 'P' },
-  { redStripe: true, blueStripe: false, star: false, led: false, code: 'C' },
+  { redStripe: true, blueStripe: false, star: false, led: false, code: 'S' },
   { redStripe: true, blueStripe: false, star: false, led: true, code: 'B' },
-  { redStripe: true, blueStripe: false, star: true, led: false, code: 'S' },
-  { redStripe: true, blueStripe: false, star: true, led: true, code: 'C' },
+  { redStripe: true, blueStripe: false, star: true, led: false, code: 'C' },
+  { redStripe: true, blueStripe: false, star: true, led: true, code: 'B' },
   { redStripe: true, blueStripe: true, star: false, led: false, code: 'S' },
-  { redStripe: true, blueStripe: true, star: false, led: true, code: 'D' },
-  { redStripe: true, blueStripe: true, star: true, led: false, code: 'B' },
+  { redStripe: true, blueStripe: true, star: false, led: true, code: 'S' },
+  { redStripe: true, blueStripe: true, star: true, led: false, code: 'P' },
   { redStripe: true, blueStripe: true, star: true, led: true, code: 'D' },
 ];
 

@@ -20,10 +20,10 @@ const TEXT = {
     stage: (n: number) => `Stage ${n}`,
     displayHeaders: ['Display', 'Action'],
     remember: {
-      1: 'Remember the position you pressed.',
-      2: 'Remember the position you pressed.',
+      1: 'Remember both the position and the label you pressed.',
+      2: 'Remember both the position and the label you pressed.',
       3: 'Remember the label on the button you pressed.',
-      4: 'Remember the position you pressed.',
+      4: 'Remember the label on the button you pressed.',
     } as Readonly<Record<number, string>>,
     instruction: (i: MemoryInstruction): string => {
       switch (i.kind) {
@@ -51,10 +51,10 @@ const TEXT = {
     stage: (n: number) => `第 ${n} 阶段`,
     displayHeaders: ['显示', '操作'],
     remember: {
-      1: '记住你按下的位置。',
-      2: '记住你按下的位置。',
+      1: '记住你按下的位置和标签。',
+      2: '记住你按下的位置和标签。',
       3: '记住你按下的那个按钮上的标签。',
-      4: '记住你按下的位置。',
+      4: '记住你按下的那个按钮上的标签。',
     } as Readonly<Record<number, string>>,
     instruction: (i: MemoryInstruction): string => {
       switch (i.kind) {

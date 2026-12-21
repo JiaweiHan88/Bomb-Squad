@@ -236,13 +236,13 @@ Four symbols on a 2×2 grid. Exactly one column in the reference table contains 
 
 | Position | Col 1 | Col 2 | Col 3 | Col 4 | Col 5 | Col 6 |
 |---|---|---|---|---|---|---|
-| 1 | Q-mirror | Э-umlaut | © | б | Ψ | б |
-| 2 | λ-serif | Q-mirror | ω-hook | ¶ | ·· (dots) | Э-umlaut |
-| 3 | λ-italic | Э (plain) | ω-macron | Ъ | Ъ | ✶ (4-star) |
-| 4 | ħ (barred h) | ω-macron | Ж | H-Ж | C-dot | æ |
-| 5 | H-Z crossed | ☆ (star) | Ʒ (rev-3) | Ж | ¶ | Ψ |
-| 6 | ψ-tail | λ-italic | λ-italic | ¿-variant | Ӡ-cedilla | Ӣ |
-| 7 | )-dot | ¿ | ☆ (star) | ·· (dots) | ★ (solid) | Ω |
+| 1 | Ϙ | Ӭ | © | б | Ψ | б |
+| 2 | Ѧ | Ϙ | Ѽ | ¶ | ټ | Ӭ |
+| 3 | λ | Ͽ | Ҩ | Ѣ | Ѣ | ҂ |
+| 4 | Ϟ | Ҩ | Җ | Ѭ | Ͼ | æ |
+| 5 | Ѭ | ☆ | Ԇ | Җ | ¶ | Ψ |
+| 6 | ϗ | ϗ | λ | ¿ | Ѯ | Ҋ |
+| 7 | Ͽ | ¿ | ☆ | ټ | ★ | Ω |
 
 > Implementation note: symbols are custom glyphs. The table above uses closest Unicode approximations. Authoritative visual reference is the manual PDF, page 7.
 
@@ -283,7 +283,7 @@ Five sequential stages. Four buttons labelled 1–4 (positions left to right: 1�
 | 3 | Press position **3** |
 | 4 | Press position **4** |
 
-*Remember: position pressed.*
+*Remember: position and label pressed.*
 
 **Stage 2:**
 
@@ -294,7 +294,7 @@ Five sequential stages. Four buttons labelled 1–4 (positions left to right: 1�
 | 3 | Press position **1** |
 | 4 | Press same position as stage 1 |
 
-*Remember: position pressed.*
+*Remember: position and label pressed.*
 
 **Stage 3:**
 
@@ -316,7 +316,7 @@ Five sequential stages. Four buttons labelled 1–4 (positions left to right: 1�
 | 3 | Press same position as stage 2 |
 | 4 | Press same position as stage 2 |
 
-*Remember: position pressed.*
+*Remember: label on button pressed.*
 
 **Stage 5:**
 
@@ -366,20 +366,20 @@ Each wire is evaluated independently. Each wire may have any combination of: red
 | Red | Blue | Star | LED | Code |
 |---|---|---|---|---|
 | — | — | — | — | C |
-| — | — | — | ✓ | C |
-| — | — | ✓ | — | S |
-| — | — | ✓ | ✓ | S |
+| — | — | — | ✓ | D |
+| — | — | ✓ | — | C |
+| — | — | ✓ | ✓ | B |
 | — | ✓ | — | — | S |
-| — | ✓ | — | ✓ | D |
-| — | ✓ | ✓ | — | B |
+| — | ✓ | — | ✓ | P |
+| — | ✓ | ✓ | — | D |
 | — | ✓ | ✓ | ✓ | P |
-| ✓ | — | — | — | C |
+| ✓ | — | — | — | S |
 | ✓ | — | — | ✓ | B |
-| ✓ | — | ✓ | — | S |
-| ✓ | — | ✓ | ✓ | C |
+| ✓ | — | ✓ | — | C |
+| ✓ | — | ✓ | ✓ | B |
 | ✓ | ✓ | — | — | S |
-| ✓ | ✓ | — | ✓ | D |
-| ✓ | ✓ | ✓ | — | B |
+| ✓ | ✓ | — | ✓ | S |
+| ✓ | ✓ | ✓ | — | P |
 | ✓ | ✓ | ✓ | ✓ | D |
 
 > Implementation note: the manual presents this as a Venn diagram. The table above is a full truth table expansion. Authoritative source: manual p.13.
