@@ -1,20 +1,26 @@
 /**
- * whos-on-first — The Who's on First module (Story 6.2, FR25). Second Medium-tier
- * module, built on the keypads (6.1) / passwords (5.5) template.
+ * whos-on-first — The Who's on First module (Story 6.2, FR25; three stages since
+ * the classic-alignment pass). Second Medium-tier module, built on the keypads
+ * (6.1) / passwords (5.5) template.
  *
- * A two-step word puzzle. The module shows a DISPLAY word and SIX button labels
- * (2 columns × 3 rows). Step 1: the display word maps (DISPLAY_POSITIONS) to one
- * of the six button POSITIONS (0–5) — read the label sitting at that position.
- * Step 2: that read label selects a priority list (LABEL_PRIORITIES); press the
- * FIRST label in the list that appears among the six buttons. Single press
- * disarms (epic 6.2 AC — NOT the multi-stage arcade version).
+ * A two-step word puzzle played over THREE stages. Each stage shows a DISPLAY
+ * word and SIX button labels (2 columns × 3 rows). Step 1: the display word maps
+ * (DISPLAY_POSITIONS) to one of the six button POSITIONS (0–5) — read the label
+ * sitting at that position. Step 2: that read label selects a priority list
+ * (LABEL_PRIORITIES); press the FIRST label in the list that appears among the
+ * six buttons. A correct press advances to the next stage (new display, new
+ * buttons); the correct press on stage WOF_STAGE_COUNT disarms. A wrong press
+ * is a strike and leaves the stage and its board unchanged (retry in place).
+ *
+ * All six labels of a board come from ONE of the two 14-word label families
+ * (LABEL_FAMILIES), as in the original game — the priority lists never cross
+ * families, so a mixed board would make most of each list dead weight.
  *
  * No stored answer (wires AI1 / keypads / passwords convention): neither the read
  * label nor the solution button index is stored. Everything is public — the
- * display word and all six labels are rendered on the module, and both lookup
- * tables are public manual content. Each PRESS recomputes the solution from the
- * public display + labels + tables; nothing secret rides in state or crosses to
- * the client.
+ * three boards are fixed at generate-time and the current one is rendered on the
+ * module; both lookup tables are public manual content. Each PRESS recomputes
+ * the solution from the public board + tables; nothing secret rides in state.
  *
  * Like keypads/passwords (and unlike the-button) there is no live-timer
  * dependency and no colour cue.
@@ -25,6 +31,9 @@ export const WHOS_ON_FIRST_MODULE_ID = 'whos-on-first';
 
 /** Six button labels in a 2-column × 3-row grid. */
 export const BUTTON_COUNT = 6;
+
+/** The module disarms once stage WOF_STAGE_COUNT is pressed correctly. */
+export const WOF_STAGE_COUNT = 3;
 
 /**
  * Button position index → human-readable name. Index scheme (reading order):
@@ -131,11 +140,36 @@ export const DISPLAY_WORDS: readonly string[] = Object.keys(DISPLAY_POSITIONS);
 /** The 28 button-label words (Step-2 keys) — derived from the single source. */
 export const WOF_BUTTON_LABELS: readonly string[] = Object.keys(LABEL_PRIORITIES);
 
-export interface WhosOnFirstState {
+/**
+ * The two disjoint 14-word label families. Each family's words are exactly the
+ * keys whose priority lists contain them (the tests pin that every list is a
+ * permutation of its own family). A generated board draws all six labels from
+ * one family. Derived from LABEL_PRIORITIES so the two can never disagree.
+ */
+export const LABEL_FAMILIES: readonly (readonly string[])[] = (() => {
+  const keys = Object.keys(LABEL_PRIORITIES);
+  const families: string[][] = [];
+  for (const label of keys) {
+    if (families.some((f) => f.includes(label))) continue;
+    // Key order (not the list's priority order) keeps the family stable to read.
+    families.push(keys.filter((k) => LABEL_PRIORITIES[label].includes(k)));
+  }
+  return families;
+})();
+
+/** One stage's board: the display word and the six button labels. */
+export interface WhosOnFirstBoard {
   /** The word shown on the module's display (may be '' for the blank display). */
   readonly display: string;
   /** The six button labels, grid order 0=TL,1=TR,2=ML,3=MR,4=BL,5=BR (distinct). */
   readonly labels: ReadonlyArray<string>;
+}
+
+export interface WhosOnFirstState {
+  /** The WOF_STAGE_COUNT boards, fixed at generate-time. Never mutated. */
+  readonly boards: ReadonlyArray<WhosOnFirstBoard>;
+  /** Current stage, 1..WOF_STAGE_COUNT. The view renders boards[stage - 1]. */
+  readonly stage: number;
 }
 
 /** Defuser action: press one button. Actions reach the reducer as `unknown`. */

@@ -424,7 +424,7 @@ Multiple panels of wires (up to 3 wires per panel), navigated with up/down butto
 
 #### Module 9: Who's on First
 
-Two steps.
+Three stages of two steps each. Every stage shows a display word and six buttons whose labels all come from one of the two 14-word label families. A correct press lights a stage light and moves to the next stage (new display, new buttons); the third correct press disarms the module. A wrong press is a strike and keeps the current stage and its board (no progress is lost).
 
 **Step 1:** Based on the display word, determine which button position to read (the button whose label will be used in Step 2). The display-to-position mapping is visual — see manual p.9 for the authoritative grid. Position names: top-left, top-right, middle-left, middle-right, bottom-left, bottom-right.
 

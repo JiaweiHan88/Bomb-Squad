@@ -8,12 +8,15 @@ import {
   LABEL_PRIORITIES,
   WOF_BUTTON_LABELS,
   POSITION_NAMES,
+  WOF_STAGE_COUNT,
+  LABEL_FAMILIES,
   isWhosOnFirstAction,
+  type WhosOnFirstBoard,
   type WhosOnFirstState,
   type WhosOnFirstAction,
 } from '../types.js';
 import { generateWhosOnFirst } from '../generate.js';
-import { readPosition, readLabel, solutionIndex, isCorrectPress } from '../solve.js';
+import { readPosition, readLabel, solutionIndex, isCorrectPress, currentBoard } from '../solve.js';
 import { whosOnFirstReducer } from '../reducer.js';
 import { getWhosOnFirstManualPages } from '../manual.js';
 
@@ -23,10 +26,17 @@ const FAMILY_B = ['YOU', 'YOU ARE', 'YOUR', "YOU'RE", 'UR', 'U', 'UH HUH', 'UH U
 
 /** Deep-frozen armed envelope (immutability gate). */
 const armed = (data: WhosOnFirstState): ModuleState<WhosOnFirstState> => {
-  Object.freeze(data.labels);
+  for (const b of data.boards) {
+    Object.freeze(b.labels);
+    Object.freeze(b);
+  }
+  Object.freeze(data.boards);
   Object.freeze(data);
   return Object.freeze({ moduleId: WHOS_ON_FIRST_MODULE_ID, status: 'armed', data });
 };
+
+/** Which family (0 = A, 1 = B) a label belongs to. */
+const familyOf = (label: string): string[] => (FAMILY_A.includes(label) ? FAMILY_A : FAMILY_B);
 
 const press = (buttonIndex: number): WhosOnFirstAction => ({ type: 'PRESS', buttonIndex });
 
@@ -81,39 +91,72 @@ describe('LABEL_PRIORITIES — Step-2 table integrity (AC1, AC3)', () => {
       expect(LABEL_PRIORITIES[label]).toContain(label);
     }
   });
+
+  it('LABEL_FAMILIES derives exactly the two families, in table key order', () => {
+    expect(LABEL_FAMILIES).toEqual([FAMILY_A, FAMILY_B]);
+  });
 });
 
-describe('generateWhosOnFirst — determinism + structural solvability (AC1)', () => {
+describe('generateWhosOnFirst — three stages, determinism + structural solvability (AC1)', () => {
   it('is deterministic: the same seed produces deep-equal state', () => {
     expect(generateWhosOnFirst(42)).toEqual(generateWhosOnFirst(42));
   });
 
-  it('is seed-sensitive: a 64-seed sweep yields many distinct boards', () => {
-    const boards = new Set<string>();
-    for (let seed = 0; seed < 64; seed++) boards.add(JSON.stringify(generateWhosOnFirst(seed)));
-    // 6-of-28 label draws + 28 displays: collisions are astronomically unlikely;
-    // anything under ~90% distinct means the generator is ignoring the seed.
-    expect(boards.size).toBeGreaterThanOrEqual(58);
-  });
-
-  it('produces a known display word and six distinct button labels for every seed', () => {
-    const displaySet = new Set<string>(DISPLAY_WORDS);
-    const labelSet = new Set<string>(WOF_BUTTON_LABELS);
-    for (const seed of [0, 1, 7, 99, 1000, 123456]) {
+  it('starts at stage 1 with WOF_STAGE_COUNT (3) boards', () => {
+    expect(WOF_STAGE_COUNT).toBe(3);
+    for (const seed of [0, 1, 7, 99]) {
       const s = generateWhosOnFirst(seed);
-      expect(displaySet.has(s.display)).toBe(true);
-      expect(s.labels).toHaveLength(BUTTON_COUNT);
-      expect(new Set(s.labels).size).toBe(BUTTON_COUNT); // distinct
-      for (const l of s.labels) expect(labelSet.has(l)).toBe(true);
+      expect(s.stage).toBe(1);
+      expect(s.boards).toHaveLength(WOF_STAGE_COUNT);
     }
   });
 
-  it('every generated instance has a valid solution index in a wide sweep (AC1)', () => {
+  it('is seed-sensitive: a 64-seed sweep yields many distinct instances', () => {
+    const states = new Set<string>();
+    for (let seed = 0; seed < 64; seed++) states.add(JSON.stringify(generateWhosOnFirst(seed)));
+    expect(states.size).toBeGreaterThanOrEqual(62);
+  });
+
+  it('every board has a known display and six distinct labels from ONE family', () => {
+    const displaySet = new Set<string>(DISPLAY_WORDS);
+    for (let seed = 0; seed < 300; seed++) {
+      for (const b of generateWhosOnFirst(seed).boards) {
+        expect(displaySet.has(b.display)).toBe(true);
+        expect(b.labels).toHaveLength(BUTTON_COUNT);
+        expect(new Set(b.labels).size).toBe(BUTTON_COUNT); // distinct
+        const family = familyOf(b.labels[0]);
+        for (const l of b.labels) expect(family).toContain(l);
+      }
+    }
+  });
+
+  it('both families and many display words are used across a sweep (no stuck draw)', () => {
+    const families = new Set<string[]>();
+    const displays = new Set<string>();
+    for (let seed = 0; seed < 200; seed++) {
+      for (const b of generateWhosOnFirst(seed).boards) {
+        families.add(familyOf(b.labels[0]));
+        displays.add(b.display);
+      }
+    }
+    expect(families.size).toBe(2);
+    expect(displays.size).toBe(DISPLAY_WORDS.length);
+  });
+
+  it('consecutive boards always differ, so advancing a stage visibly changes the module', () => {
     for (let seed = 0; seed < 500; seed++) {
-      const s = generateWhosOnFirst(seed);
-      const sol = solutionIndex(s);
-      expect(sol).toBeGreaterThanOrEqual(0);
-      expect(sol).toBeLessThan(BUTTON_COUNT);
+      const { boards } = generateWhosOnFirst(seed);
+      for (let i = 1; i < boards.length; i++) expect(boards[i]).not.toEqual(boards[i - 1]);
+    }
+  });
+
+  it('every board of every generated instance has a valid solution index in a wide sweep (AC1)', () => {
+    for (let seed = 0; seed < 500; seed++) {
+      for (const b of generateWhosOnFirst(seed).boards) {
+        const sol = solutionIndex(b);
+        expect(sol).toBeGreaterThanOrEqual(0);
+        expect(sol).toBeLessThan(BUTTON_COUNT);
+      }
     }
   });
 
@@ -134,7 +177,7 @@ describe('solve helpers — hand-worked example verified against the manual', ()
   // display 'FIRST' → Step-1 position 1 (top-right). labels[1] = 'READY'.
   // LABEL_PRIORITIES['READY'] = [YES, OKAY, ...]; first list word on the module
   // is 'YES' at index 3 → solution is button 3.
-  const data: WhosOnFirstState = { display: 'FIRST', labels: ['NO', 'READY', 'BLANK', 'YES', 'OKAY', 'LEFT'] };
+  const data: WhosOnFirstBoard = { display: 'FIRST', labels: ['NO', 'READY', 'BLANK', 'YES', 'OKAY', 'LEFT'] };
 
   it('readPosition maps the display via Step-1', () => {
     expect(readPosition('FIRST')).toBe(1);
@@ -161,7 +204,7 @@ describe('solve helpers — hand-worked example verified against the manual', ()
 
   it('readLabel/solutionIndex guard a labels array shorter than the read position (untrusted path)', () => {
     // display 'FIRST' → position 1, but only one label present
-    const short: WhosOnFirstState = { display: 'FIRST', labels: ['NO'] };
+    const short: WhosOnFirstBoard = { display: 'FIRST', labels: ['NO'] };
     expect(readLabel(short)).toBe('');
     expect(solutionIndex(short)).toBe(-1);
     expect(readLabel({ display: 'FIRST', labels: [] })).toBe('');
@@ -169,44 +212,82 @@ describe('solve helpers — hand-worked example verified against the manual', ()
 
   it('solutionIndex is prototype-safe: an Object.prototype key as read label returns -1, never throws', () => {
     // display 'FIRST' → position 1 → read label 'constructor' (inherited, not an own table key)
-    const hostile: WhosOnFirstState = { display: 'FIRST', labels: ['NO', 'constructor', 'BLANK', 'YES', 'OKAY', 'LEFT'] };
+    const hostile: WhosOnFirstBoard = { display: 'FIRST', labels: ['NO', 'constructor', 'BLANK', 'YES', 'OKAY', 'LEFT'] };
     expect(() => solutionIndex(hostile)).not.toThrow();
     expect(solutionIndex(hostile)).toBe(-1);
+  });
+
+  it('currentBoard returns boards[stage - 1], or null for a malformed stage/boards (untrusted path)', () => {
+    const boards = [data, { display: 'YES', labels: data.labels }, { display: 'NO', labels: data.labels }];
+    expect(currentBoard({ boards, stage: 1 })).toBe(boards[0]);
+    expect(currentBoard({ boards, stage: 3 })).toBe(boards[2]);
+    for (const stage of [0, 4, -1, 1.5, NaN]) expect(currentBoard({ boards, stage })).toBeNull();
+    expect(currentBoard({ boards: [data], stage: 2 })).toBeNull();
+    expect(currentBoard({ boards: undefined as never, stage: 1 })).toBeNull();
   });
 });
 
 describe('whosOnFirstReducer — contract obligations (frozen inputs throughout)', () => {
-  const data: WhosOnFirstState = { display: 'FIRST', labels: ['NO', 'READY', 'BLANK', 'YES', 'OKAY', 'LEFT'] };
-  const sol = 3; // computed above
+  // Hand-worked boards (verified against the manual):
+  //  b1: FIRST → top-right → READY → list [YES, …] → YES at index 3
+  //  b2: YES → middle-left → UH HUH → list [UH HUH, …] → UH HUH at index 2
+  //  b3: UR → top-left → NO → list [BLANK, …] → BLANK at index 5
+  const b1: WhosOnFirstBoard = { display: 'FIRST', labels: ['NO', 'READY', 'BLANK', 'YES', 'OKAY', 'LEFT'] };
+  const b2: WhosOnFirstBoard = { display: 'YES', labels: ['YOU', 'DONE', 'UH HUH', 'SURE', 'U', 'NEXT'] };
+  const b3: WhosOnFirstBoard = { display: 'UR', labels: ['NO', 'WAIT', 'PRESS', 'MIDDLE', 'LEFT', 'BLANK'] };
+  const SOL = [3, 2, 5];
+  const at = (stage: number) => armed({ boards: [b1, b2, b3], stage });
 
-  it('happy path: pressing the solution button solves', () => {
-    const s = armed(data);
-    const next = whosOnFirstReducer(s, press(sol));
+  it('the hand-worked solutions match the solver', () => {
+    expect([b1, b2, b3].map(solutionIndex)).toEqual(SOL);
+  });
+
+  it('a correct press on stages 1 and 2 advances the stage, armed, boards unchanged', () => {
+    for (const stage of [1, 2]) {
+      const s = at(stage);
+      const next = whosOnFirstReducer(s, press(SOL[stage - 1]));
+      expect(next.status).toBe('armed');
+      expect(next.data.stage).toBe(stage + 1);
+      expect(next.data.boards).toBe(s.data.boards); // same reference — no copy
+    }
+  });
+
+  it('the correct press on the last stage solves', () => {
+    const s = at(WOF_STAGE_COUNT);
+    const next = whosOnFirstReducer(s, press(SOL[2]));
     expect(next.status).toBe('solved');
-    expect(next.data).toBe(s.data); // board unchanged — same reference, no gratuitous copy
+    expect(next.data).toBe(s.data);
   });
 
-  it('a wrong press strikes and leaves the board unchanged', () => {
-    const s = armed(data);
-    const wrong = whosOnFirstReducer(s, press(0));
-    expect(wrong.status).toBe('struck');
-    expect(wrong.data).toBe(s.data); // same reference
+  it('a wrong press strikes and keeps the stage and board (retry in place)', () => {
+    for (const stage of [1, 2, 3]) {
+      const s = at(stage);
+      const wrongIdx = (SOL[stage - 1] + 1) % BUTTON_COUNT;
+      const next = whosOnFirstReducer(s, press(wrongIdx));
+      expect(next.status).toBe('struck');
+      expect(next.data).toBe(s.data); // same reference: stage + boards preserved
+    }
   });
 
-  it('an unsolvable (malformed) board is inert, not a strike faucet', () => {
-    // Unknown display word → solutionIndex === -1: every press must fall
-    // through unchanged (mirror keypads' malformed-state guard) — striking
-    // forever would be uncurable even by MODULE_RESET.
-    const s = armed({ display: 'ZZZ', labels: data.labels });
-    for (let i = 0; i < BUTTON_COUNT; i++) expect(whosOnFirstReducer(s, press(i))).toBe(s);
+  it('a malformed state (bad stage or unsolvable board) is inert, not a strike faucet', () => {
+    for (const stage of [0, 4, 1.5]) {
+      const s = at(stage);
+      for (let i = 0; i < BUTTON_COUNT; i++) expect(whosOnFirstReducer(s, press(i))).toBe(s);
+    }
+    // Unknown display word → no solution: every press falls through unchanged.
+    const unknown = armed({ boards: [{ display: 'ZZZ', labels: b1.labels }, b2, b3], stage: 1 });
+    for (let i = 0; i < BUTTON_COUNT; i++) expect(whosOnFirstReducer(unknown, press(i))).toBe(unknown);
     // Prototype-hostile read label: inert, never throws.
-    const hostile = armed({ display: 'FIRST', labels: ['NO', 'constructor', 'BLANK', 'YES', 'OKAY', 'LEFT'] });
+    const hostile = armed({
+      boards: [{ display: 'FIRST', labels: ['NO', 'constructor', 'BLANK', 'YES', 'OKAY', 'LEFT'] }, b2, b3],
+      stage: 1,
+    });
     expect(() => whosOnFirstReducer(hostile, press(0))).not.toThrow();
     expect(whosOnFirstReducer(hostile, press(0))).toBe(hostile);
   });
 
   it('out-of-bounds / NaN / non-integer buttonIndex falls through unchanged (guard)', () => {
-    const s = armed(data);
+    const s = at(1);
     expect(whosOnFirstReducer(s, press(-1))).toBe(s);
     expect(whosOnFirstReducer(s, press(BUTTON_COUNT))).toBe(s);
     expect(whosOnFirstReducer(s, press(99))).toBe(s);
@@ -215,7 +296,7 @@ describe('whosOnFirstReducer — contract obligations (frozen inputs throughout)
   });
 
   it('unknown / malformed actions fall through unchanged (guard, no throw)', () => {
-    const s = armed(data);
+    const s = at(1);
     expect(whosOnFirstReducer(s, { type: 'WAT' })).toBe(s);
     expect(whosOnFirstReducer(s, { type: 'PRESS' })).toBe(s); // no buttonIndex
     expect(whosOnFirstReducer(s, { type: 'PRESS', buttonIndex: 'x' })).toBe(s);
@@ -224,51 +305,62 @@ describe('whosOnFirstReducer — contract obligations (frozen inputs throughout)
   });
 
   it('solved module is inert to PRESS (idempotent after solve)', () => {
-    const solved = Object.freeze({ moduleId: WHOS_ON_FIRST_MODULE_ID, status: 'solved' as const, data: armed(data).data });
-    expect(whosOnFirstReducer(solved, press(sol))).toBe(solved);
+    const solved = Object.freeze({ moduleId: WHOS_ON_FIRST_MODULE_ID, status: 'solved' as const, data: at(3).data });
+    expect(whosOnFirstReducer(solved, press(SOL[2]))).toBe(solved);
     expect(whosOnFirstReducer(solved, press(0))).toBe(solved);
   });
 
-  it('MODULE_RESET re-arms with the same board', () => {
-    const struck = Object.freeze({ moduleId: WHOS_ON_FIRST_MODULE_ID, status: 'struck' as const, data: armed(data).data });
+  it('MODULE_RESET re-arms at stage 1 with the same boards', () => {
+    const struck = Object.freeze({ moduleId: WHOS_ON_FIRST_MODULE_ID, status: 'struck' as const, data: at(2).data });
     const next = whosOnFirstReducer(struck, { type: 'MODULE_RESET' });
     expect(next.status).toBe('armed');
-    expect(next.data).toBe(struck.data); // board preserved — same reference
+    expect(next.data.stage).toBe(1);
+    expect(next.data.boards).toBe(struck.data.boards);
   });
 
   it('MODULE_RESET re-arms even a SOLVED module (deliberate template exception — pin it)', () => {
-    // Like keypads/passwords: MODULE_RESET is forwarded whole, bypassing the
-    // bomb reducer's solved guard, and re-arms even a solved module.
-    const solved = Object.freeze({ moduleId: WHOS_ON_FIRST_MODULE_ID, status: 'solved' as const, data: armed(data).data });
+    // Like keypads/passwords/memory: MODULE_RESET is forwarded whole, bypassing
+    // the bomb reducer's solved guard, and re-arms even a solved module.
+    const solved = Object.freeze({ moduleId: WHOS_ON_FIRST_MODULE_ID, status: 'solved' as const, data: at(3).data });
     const next = whosOnFirstReducer(solved, { type: 'MODULE_RESET' });
     expect(next.status).toBe('armed');
-    expect(next.data).toBe(solved.data); // board preserved
+    expect(next.data.stage).toBe(1);
+    expect(next.data.boards).toBe(solved.data.boards);
   });
 
-  it('MODULE_RESET on an already-armed module is a structural no-op', () => {
-    const s = armed(data);
+  it('MODULE_RESET on an armed stage-1 module is a structural no-op; at a later stage it rewinds', () => {
+    const s = at(1);
     expect(whosOnFirstReducer(s, { type: 'MODULE_RESET' })).toBe(s);
+    const later = at(3);
+    const next = whosOnFirstReducer(later, { type: 'MODULE_RESET' });
+    expect(next).not.toBe(later);
+    expect(next.data.stage).toBe(1);
   });
 
   it('never mutates a frozen input state (immutability gate)', () => {
-    const s = armed(data);
-    expect(() => whosOnFirstReducer(s, press(sol))).not.toThrow();
+    const s = at(1);
+    expect(() => whosOnFirstReducer(s, press(SOL[0]))).not.toThrow(); // advance
     expect(() => whosOnFirstReducer(s, press(0))).not.toThrow(); // wrong → strike
-    // MODULE_RESET's non-armed branch builds a new envelope — run it frozen too.
-    const struck = Object.freeze({ moduleId: WHOS_ON_FIRST_MODULE_ID, status: 'struck' as const, data: s.data });
+    expect(() => whosOnFirstReducer(at(3), press(SOL[2]))).not.toThrow(); // solve
+    const struck = Object.freeze({ moduleId: WHOS_ON_FIRST_MODULE_ID, status: 'struck' as const, data: at(2).data });
     expect(() => whosOnFirstReducer(struck, { type: 'MODULE_RESET' })).not.toThrow();
     expect(s.status).toBe('armed'); // original untouched
-    expect(whosOnFirstReducer(s, press(sol)).data).toBe(s.data); // no board copy either
+    expect(s.data.stage).toBe(1);
   });
 
-  it('solves end-to-end for a swept set of generated instances', () => {
+  it('solves end-to-end across all three stages for a swept set of generated instances', () => {
     for (let seed = 0; seed < 200; seed++) {
-      const s = armed(generateWhosOnFirst(seed));
-      const next = whosOnFirstReducer(s, press(solutionIndex(s.data)));
-      expect(next.status).toBe('solved');
-      // and a different (wrong) button strikes
-      const wrongIdx = (solutionIndex(s.data) + 1) % BUTTON_COUNT;
-      expect(whosOnFirstReducer(s, press(wrongIdx)).status).toBe('struck');
+      let s: ModuleState<WhosOnFirstState> = armed(generateWhosOnFirst(seed));
+      for (let stage = 1; stage <= WOF_STAGE_COUNT; stage++) {
+        const board = currentBoard(s.data)!;
+        const sol = solutionIndex(board);
+        // a wrong button strikes without moving the stage
+        const wrong = whosOnFirstReducer(s, press((sol + 1) % BUTTON_COUNT));
+        expect(wrong.status).toBe('struck');
+        expect(wrong.data.stage).toBe(stage);
+        s = whosOnFirstReducer(s, press(sol));
+        expect(s.status).toBe(stage < WOF_STAGE_COUNT ? 'armed' : 'solved');
+      }
     }
   });
 });
