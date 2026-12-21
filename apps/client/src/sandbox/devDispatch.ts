@@ -1,6 +1,7 @@
 import type { ModuleState, StrikeCount } from '@bomb-squad/shared';
 import { useGameStore } from '../store/gameStore.js';
 import type { ModuleActionDispatch } from '../modules/dispatch.js';
+import { playDefused, playModuleUpdate, playStrike } from '../audio/gameSounds.js';
 import type { SandboxModule } from '../modules/index.js';
 
 /**
@@ -57,7 +58,10 @@ export function createDevModuleDispatch(modules: readonly SandboxModule[]): Modu
     if (!binding) return false; // unregistered module → no-op
 
     const { updates, struck } = reduceDevModuleAction(mod, binding.reduce, action);
-    for (const state of updates) store.applyModuleUpdate({ moduleIndex, state });
+    for (const state of updates) {
+      playModuleUpdate(store.bomb, moduleIndex, state);
+      store.applyModuleUpdate({ moduleIndex, state });
+    }
 
     // Bomb-level roll-up (strikes / solved) — server parity for display.
     const after = useGameStore.getState().bomb;
@@ -65,6 +69,8 @@ export function createDevModuleDispatch(modules: readonly SandboxModule[]): Modu
     const strikes = struck ? (Math.min(after.strikes + 1, 3) as StrikeCount) : after.strikes;
     const solved = after.modules.length > 0 && after.modules.every((m) => m.status === 'solved');
     if (strikes !== after.strikes || solved !== after.solved) {
+      playStrike(after.strikes, strikes);
+      if (solved && !after.solved) playDefused();
       store.setBomb({ ...after, strikes, solved });
     }
     return true;

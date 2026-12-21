@@ -20,6 +20,9 @@ import { CONNECTING } from './ui/copy.js';
 import DevBombHarness from './scenes/DevBombHarness.js';
 import SandboxHarness from './sandbox/SandboxHarness.js';
 import DevManualHarness from './manual/DevManualHarness.js';
+import DevSoundHarness from './audio/DevSoundHarness.js';
+import { installUiSounds } from './audio/installUiSounds.js';
+import SoundControl from './ui/SoundControl.js';
 import { registerE2eStateHook } from './scenes/E2eSceneHook.js';
 
 // e2e state hook (TD-6) — dev builds only; registration, not logic. Canvas-
@@ -71,6 +74,13 @@ export default function App() {
     };
   }, []);
 
+  // Sound effects (Story 10.1). Not on the audition page, which runs its own
+  // player and must not have every Play button tap over the sound it plays.
+  useEffect(
+    () => (window.location.pathname === '/dev/sounds' ? undefined : installUiSounds()),
+    [],
+  );
+
   // Dev harness for the bomb scene (Story 4.1) — no router exists yet; the
   // real round flow mounts the scene from session state in later stories.
   // Known gap: `vite preview` has no SPA fallback, so this 404s in the prod
@@ -91,6 +101,11 @@ export default function App() {
     window.location.pathname === '/dev/manual' &&
     (import.meta.env.DEV || connection === 'connected');
 
+  // Sound audition page (Story 10.1) — same pattern, same known gap.
+  const isSoundsDevRoute =
+    window.location.pathname === '/dev/sounds' &&
+    (import.meta.env.DEV || connection === 'connected');
+
   // Precedence: platform gate → loading screen → app shell.
   return (
     <PlatformGate>
@@ -100,10 +115,19 @@ export default function App() {
         <DevBombHarness />
       ) : isManualDevRoute ? (
         <DevManualHarness />
+      ) : isSoundsDevRoute ? (
+        <DevSoundHarness />
       ) : connection !== 'connected' ? (
         <LoadingScreen status={CONNECTING} />
       ) : (
-        <AppShell header={<h1 className="font-display text-lg font-semibold">Bomb Squad</h1>}>
+        <AppShell
+          header={
+            <div className="flex items-center justify-between">
+              <h1 className="font-display text-lg font-semibold">Bomb Squad</h1>
+              <SoundControl />
+            </div>
+          }
+        >
           {/* Surface derives from the server snapshot — no router, no URL state.
               'ended' shows the final scoreboard (Story 8.10). */}
           {session === null ? (

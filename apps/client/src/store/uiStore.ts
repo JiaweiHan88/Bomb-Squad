@@ -19,6 +19,30 @@ const saveLocale = (locale: Locale): void => {
   }
 };
 
+/** Sound-effects volume (0–1) and mute, persisted like the manual language. */
+const SOUND_KEY = 'bombsquad.sound';
+const DEFAULT_SOUND = { soundVolume: 0.7, soundMuted: false };
+const loadSound = (): typeof DEFAULT_SOUND => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SOUND_KEY) ?? 'null') as Partial<typeof DEFAULT_SOUND> | null;
+    const volume = raw?.soundVolume;
+    return {
+      soundVolume:
+        typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : DEFAULT_SOUND.soundVolume,
+      soundMuted: raw?.soundMuted === true,
+    };
+  } catch {
+    return DEFAULT_SOUND;
+  }
+};
+const saveSound = (soundVolume: number, soundMuted: boolean): void => {
+  try {
+    localStorage.setItem(SOUND_KEY, JSON.stringify({ soundVolume, soundMuted }));
+  } catch {
+    /* ignore (private mode / no storage) */
+  }
+};
+
 interface UiState {
   manualOpen: boolean;
   /** Language of the Expert manual (Story: i18n). Persisted to localStorage. */
@@ -31,17 +55,31 @@ interface UiState {
    */
   manualChapterId: string | null;
   activeModuleIndex: number | null;
+  /** Sound effects only — voice has its own controls. */
+  soundVolume: number;
+  soundMuted: boolean;
+  setSoundVolume: (volume: number) => void;
+  setSoundMuted: (muted: boolean) => void;
   setManualOpen: (open: boolean) => void;
   setManualChapterId: (chapterId: string | null) => void;
   setActiveModuleIndex: (index: number | null) => void;
   setManualLocale: (locale: Locale) => void;
 }
 
-export const useUiStore = create<UiState>((set) => ({
+export const useUiStore = create<UiState>((set, get) => ({
   manualOpen: false,
   manualChapterId: null,
   activeModuleIndex: null,
   manualLocale: loadLocale(),
+  ...loadSound(),
+  setSoundVolume: (soundVolume) => {
+    saveSound(soundVolume, get().soundMuted);
+    set({ soundVolume });
+  },
+  setSoundMuted: (soundMuted) => {
+    saveSound(get().soundVolume, soundMuted);
+    set({ soundMuted });
+  },
   setManualOpen: (manualOpen) => set({ manualOpen }),
   setManualChapterId: (manualChapterId) => set({ manualChapterId }),
   setActiveModuleIndex: (activeModuleIndex) => set({ activeModuleIndex }),

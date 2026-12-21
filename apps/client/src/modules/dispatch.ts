@@ -1,3 +1,6 @@
+import { playAction, soundForAction } from '../audio/gameSounds.js';
+import { useGameStore } from '../store/gameStore.js';
+
 /**
  * The module-action dispatch seam (Story 5.1).
  *
@@ -37,5 +40,11 @@ export function dispatchModuleAction(moduleIndex: number, action: unknown): bool
     });
     return false;
   }
-  return backend(moduleIndex, action);
+  // The click's own sound (Story 10.1): chosen from the state BEFORE the action —
+  // the sandbox backend reduces synchronously — and played without waiting for
+  // the server, like the optimistic pre-flash.
+  const sound = soundForAction(useGameStore.getState().bomb?.modules[moduleIndex], action);
+  const handled = backend(moduleIndex, action);
+  if (handled && sound) playAction(sound);
+  return handled;
 }

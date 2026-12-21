@@ -21,15 +21,11 @@ import {
  * scoreboard appears here or during the hold. Story 8.6 (between-rounds +
  * scoreboard preview + ready gate) replaces that interim surface.
  *
- * SFX cues (defuse fanfare / explosion bass) are Epic 10 polish — a no-op hook
- * placeholder, not blocked on audio assets.
+ * The fanfare / explosion play from the BOMB_DEFUSED / BOMB_EXPLODED handlers
+ * (net/bindServerEvents.ts), not from here.
  */
 const HOLD_MS_DEFUSED = 2_000;
 const HOLD_MS_FAILURE = 3_000;
-
-function playResolutionCue(_outcome: 'defused' | 'exploded' | 'time-expired'): void {
-  // Epic 10: wire defuse fanfare / explosion bass here. No-op placeholder for V1.
-}
 
 export default function ResolutionBanner() {
   const resolution = useGameStore((s) => s.resolution);
@@ -44,7 +40,6 @@ export default function ResolutionBanner() {
     // the new verdict straight to the interim surface.
     setHeld(false);
     if (outcome === undefined) return;
-    playResolutionCue(outcome);
     const holdMs = outcome === 'defused' ? HOLD_MS_DEFUSED : HOLD_MS_FAILURE;
     const handle = window.setTimeout(() => setHeld(true), holdMs);
     return () => window.clearTimeout(handle);

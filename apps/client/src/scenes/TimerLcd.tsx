@@ -16,6 +16,7 @@ import {
   timerRemainingMs,
 } from './timerLcd.js';
 import { serverNow } from '../net/serverClock.js';
+import { playTick } from '../audio/gameSounds.js';
 
 /**
  * Diegetic 7-segment timer LCD (Story 4.4) — a graphite housing on the chassis
@@ -96,10 +97,10 @@ export const TimerLcd = memo(function TimerLcd() {
 
     let glow = LCD_GLOW_BASE; // idle (no TimerState yet): dark ghost only
     let display = '';
+    let remaining = 0;
     if (timer !== null) {
       // While resolved, hold the value captured on the first resolved frame
       // instead of advancing it via serverNow() (LCD freezes on the result).
-      let remaining: number;
       if (resolution !== null) {
         frozenRemainingRef.current ??= timerRemainingMs(timer, serverNow());
         remaining = frozenRemainingRef.current;
@@ -111,6 +112,9 @@ export const TimerLcd = memo(function TimerLcd() {
     }
 
     if (display !== lastDisplayRef.current) {
+      // Tick with the digits (Story 10.1). Not on the first reading after idle,
+      // and not once resolved — the freeze can still step the display once.
+      if (lastDisplayRef.current !== '' && display !== '' && resolution === null) playTick(remaining);
       lastDisplayRef.current = display;
       // Sampled on the ≤1/sec edge, not per frame (matchMedia allocates).
       reducedRef.current = prefersReducedMotion();

@@ -19,6 +19,7 @@ import {
   startTheRound,
 } from '../helpers/session.js';
 import { solveWiresBombInBrowser } from '../helpers/bombSolve.js';
+import { heardCues } from '../helpers/sounds.js';
 
 test('a browser Defuser solves a real round end-to-end; the scoreboard reflects it', async ({
   page,
@@ -62,6 +63,14 @@ test('a browser Defuser solves a real round end-to-end; the scoreboard reflects 
         .getByText('DEFUSED.', { exact: true })
         .or(defuserPage.getByText(/waiting for the facilitator/i)),
     ).toBeVisible({ timeout: 20_000 });
+
+    // Story 10.1: the Defuser heard the whole round; the watching Facilitator
+    // heard the outcome but none of the Defuser-only sounds.
+    const defuserHeard = await heardCues(defuserPage);
+    for (const cue of ['tick', 'snip', 'solve', 'fanfare']) expect(defuserHeard).toContain(cue);
+    const facilitatorHeard = await heardCues(page);
+    expect(facilitatorHeard).toContain('fanfare');
+    for (const cue of ['tick', 'snip', 'button']) expect(facilitatorHeard).not.toContain(cue);
 
     // … and the Facilitator's between-rounds scoreboard records the round.
     await expectBetweenRounds(page);

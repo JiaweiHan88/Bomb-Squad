@@ -7,6 +7,7 @@ import { prefersReducedMotion } from '../../scenes/dom.js';
 import type { ModuleDefuserViewProps } from '../registry.js';
 import { dispatchModuleAction } from '../dispatch.js';
 import { moduleClickHandlers } from '../interaction.js';
+import { playSimonFlash } from '../../audio/gameSounds.js';
 import {
   SIMON_SAYS_MODULE_ID,
   SIMON_COLOR_LABELS,
@@ -102,6 +103,7 @@ export function SimonSaysDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
   const clock = useRef(-RESTART_PAUSE);
   const lastData = useRef<SimonSaysState | null>(null);
   const revealed = useRef<readonly SimonColor[]>([]);
+  const lastLit = useRef<SimonColor | null>(null);
   const pressed = useRef<{ color: SimonColor; remaining: number } | null>(null);
   const materials = useRef<Partial<Record<SimonColor, MeshStandardMaterial | null>>>({});
   const groups = useRef<Partial<Record<SimonColor, Group | null>>>({});
@@ -130,6 +132,12 @@ export function SimonSaysDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
       clock.current >= 0 && revealed.current.length > 0
         ? flashAt(clock.current, revealed.current)
         : null;
+
+    // One tone as each flash lights (flashes are always separated by a dark gap).
+    if (lit !== lastLit.current) {
+      lastLit.current = lit;
+      if (lit !== null) playSimonFlash(moduleIndex, lit);
+    }
 
     // Decay the press-feedback timer.
     if (pressed.current) {

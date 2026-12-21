@@ -7,6 +7,7 @@ import { prefersReducedMotion } from '../../scenes/dom.js';
 import type { ModuleDefuserViewProps } from '../registry.js';
 import { dispatchModuleAction } from '../dispatch.js';
 import { moduleClickHandlers } from '../interaction.js';
+import { playMorseFlash } from '../../audio/gameSounds.js';
 import { MORSE_CODE_MODULE_ID, MORSE_FREQUENCIES, formatMorseFrequency, type MorseCodeState } from './types.js';
 import { morsePatternForWord } from './solve.js';
 
@@ -111,6 +112,7 @@ export function MorseCodeDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
   const clock = useRef(0);
   const cursor = useRef(0); // current segment index; advanced monotonically
   const lastWord = useRef<string | null>(null);
+  const beeped = useRef(-1); // segment whose beep already played
   const lamp = useRef<MeshStandardMaterial | null>(null);
   const reduced = useMemo(() => prefersReducedMotion(), []);
 
@@ -123,6 +125,7 @@ export function MorseCodeDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
       lastWord.current = word;
       clock.current = 0;
       cursor.current = 0;
+      beeped.current = -1;
     }
 
     const mat = lamp.current;
@@ -134,7 +137,8 @@ export function MorseCodeDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
       return;
     }
 
-    clock.current += reduced ? delta * 0.6 : delta;
+    const tempo = reduced ? 0.6 : 1;
+    clock.current += delta * tempo;
     const { boundaries, on, loop } = timeline;
     let local = clock.current % loop;
     if (local < 0) local += loop;
@@ -143,6 +147,14 @@ export function MorseCodeDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
     if (local < boundaries[cursor.current]) cursor.current = 0; // wrapped
     while (cursor.current < on.length - 1 && local >= boundaries[cursor.current + 1]) {
       cursor.current++;
+    }
+    // Beep once as each lit segment starts, lasting as long as the lamp is on.
+    const segment = cursor.current;
+    if (segment !== beeped.current) {
+      beeped.current = segment;
+      if (on[segment]) {
+        playMorseFlash(moduleIndex, (boundaries[segment + 1] - boundaries[segment]) / UNIT / tempo);
+      }
     }
     mat.emissiveIntensity = on[cursor.current] ? LAMP_ON_EMISSIVE : LAMP_OFF_EMISSIVE;
   });

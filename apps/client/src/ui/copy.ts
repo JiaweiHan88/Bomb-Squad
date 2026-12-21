@@ -212,6 +212,10 @@ export const LOUNGE_EXPERT_FALLBACK_NAME = 'Expert';
 // In-round speaker indicator + self-mute (Story 3.4). The pill always shows the
 // name (never icon-only); SPEAKING is reused for its accessible label. The mute
 // control carries an aria-label that flips with state — operator-world, dry.
+// Sound effects (Story 10.1)
+export const SOUND_EFFECTS_LABEL = 'Sound effects';
+export const SOUND_VOLUME_LABEL = 'Sound effects volume';
+
 export const MUTE_SELF = 'Mute';
 export const UNMUTE_SELF = 'Unmute';
 export const MUTED_STATUS = 'Muted';

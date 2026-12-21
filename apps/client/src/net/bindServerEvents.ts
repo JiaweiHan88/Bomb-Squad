@@ -1,4 +1,5 @@
 import type {
+  ModuleUpdate,
   RoundEndPayload,
   ScoreboardPayload,
   LifelineToastPayload,
@@ -16,6 +17,9 @@ import type { AppClientSocket } from './socket.js';
 import { noteTimerBroadcast, resetClockOffset } from './serverClock.js';
 import { setIdentity, clearIdentity } from './identity.js';
 import { useGameStore } from '../store/gameStore.js';
+import { LIFELINE, PAUSE } from '../audio/cues.js';
+import { playDefused, playExploded, playModuleUpdate, playStrike } from '../audio/gameSounds.js';
+import { playSound } from '../audio/player.js';
 
 /**
  * Registers typed handlers for all ServerToClientEvents on the given socket.
@@ -26,7 +30,14 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   const { setSession, setBomb, applyModuleUpdate, setTimer, setStrike, setResolution, setScoreboard, setConnection, clearSession, setMyPlayerId, setAssignedChapters, setLifelineTokens, pushLifelineToast, setExpertManualPosition } =
     useGameStore.getState();
 
+  // Sounds hang off the live EVENTS, never off the snapshots: a reconnect replays
+  // BOMB_INIT / SESSION_STATE, which must not replay an old strike or explosion.
+  const onModuleUpdate = (update: ModuleUpdate) => {
+    playModuleUpdate(useGameStore.getState().bomb, update.moduleIndex, update.state);
+    applyModuleUpdate(update);
+  };
   const onBombDefused = (payload: RoundEndPayload) => {
+    playDefused();
     setResolution({ outcome: 'defused', elapsedMs: payload.elapsedMs });
   };
   // BOMB_EXPLODED covers both failure outcomes. DETONATED (3rd strike) vs TIME
@@ -39,6 +50,7 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   const onBombExploded = (payload: RoundEndPayload) => {
     const strikes = useGameStore.getState().bomb?.strikes ?? 0;
     const outcome = strikes >= 3 ? 'exploded' : 'time-expired';
+    playExploded();
     setResolution({ outcome, elapsedMs: payload.elapsedMs });
   };
   // Between-rounds scoreboard preview (Story 8.6). The server emits this only on
@@ -53,6 +65,7 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   // Enqueue it for the 8s non-dismissable overlay; the wire carries only
   // promptId + fromName (LifelineToast resolves the text from the shared list).
   const onLifelineToast = (payload: LifelineToastPayload) => {
+    playSound(LIFELINE);
     pushLifelineToast({ promptId: payload.promptId, fromName: payload.fromName });
   };
   // Story 9.2: this spectator's OWN token count (grant at round completion,
@@ -60,6 +73,7 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   const onLifelineTokens = (p: LifelineTokensPayload) => setLifelineTokens(p.count);
   const onPaused = (payload: PauseResumePayload) => {
     console.info('[socket] PAUSED', payload);
+    playSound(PAUSE, { note: 0 });
   };
   // Refresh the server-clock offset before storing the segment, so the first
   // frame extrapolating the new TimerState already uses the new estimate.
@@ -73,10 +87,12 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   // storing, same posture as onTimerUpdate, or serverNow() drifts (decision 9).
   const onStrike = (payload: StrikePayload) => {
     noteTimerBroadcast(payload.timer);
+    playStrike(useGameStore.getState().bomb?.strikes ?? 0, payload.strikes);
     setStrike(payload);
   };
   const onResumed = (payload: PauseResumePayload) => {
     console.info('[socket] RESUMED', payload);
+    playSound(PAUSE, { note: 1 });
   };
   const onError = (payload: ErrorPayload) => {
     console.error('[socket] ERROR', payload);
@@ -138,7 +154,7 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   socket.on('SESSION_IDENTITY', onIdentity);
   socket.on('SESSION_REMOVED', onRemoved);
   socket.on('BOMB_INIT', setBomb);
-  socket.on('MODULE_UPDATE', applyModuleUpdate);
+  socket.on('MODULE_UPDATE', onModuleUpdate);
   socket.on('TIMER_UPDATE', onTimerUpdate);
   socket.on('STRIKE', onStrike);
 
@@ -163,7 +179,7 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
     socket.off('SESSION_IDENTITY', onIdentity);
     socket.off('SESSION_REMOVED', onRemoved);
     socket.off('BOMB_INIT', setBomb);
-    socket.off('MODULE_UPDATE', applyModuleUpdate);
+    socket.off('MODULE_UPDATE', onModuleUpdate);
     socket.off('TIMER_UPDATE', onTimerUpdate);
     socket.off('STRIKE', onStrike);
     socket.off('BOMB_DEFUSED', onBombDefused);
