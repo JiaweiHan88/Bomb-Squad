@@ -1,6 +1,7 @@
 import {
   CUT_RULES,
   MAX_OCCURRENCE,
+  type WireSeqPanel,
   type WireSeqWire,
   type WireSequencesState,
 } from './types.js';
@@ -77,6 +78,23 @@ export function shouldCut(state: WireSequencesState, globalIndex: number): boole
 export function isSolved(state: WireSequencesState): boolean {
   const flat = flattenWires(state);
   return flat.every((f) => !shouldCut(state, f.globalIndex) || f.wire.cut);
+}
+
+/** Whether the given panel still has a should-cut wire that is not severed. */
+export function panelNeedsCut(state: WireSequencesState, panelIndex: number): boolean {
+  return flattenWires(state).some(
+    (f) => f.panelIndex === panelIndex && !f.wire.cut && shouldCut(state, f.globalIndex),
+  );
+}
+
+/**
+ * Whether two wires on the panel visibly cross: one starts higher on the left
+ * but ends lower on the right. Wires sharing a letter converge, not cross.
+ */
+export function hasCrossedWires(panel: WireSeqPanel): boolean {
+  return panel.wires.some((a) =>
+    panel.wires.some((b) => a.slot < b.slot && a.letter > b.letter),
+  );
 }
 
 /** Highest cumulative occurrence reached by any single colour (generation cap check). */

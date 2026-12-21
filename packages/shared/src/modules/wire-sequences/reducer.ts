@@ -4,7 +4,7 @@ import {
   type WireSeqPanel,
   type WireSequencesState,
 } from './types.js';
-import { flattenWires, isSolved, shouldCut, wireByGlobalIndex } from './solve.js';
+import { flattenWires, isSolved, panelNeedsCut, shouldCut, wireByGlobalIndex } from './solve.js';
 
 /**
  * Pure reducer for the Wire Sequences module — the first genuinely STATEFUL
@@ -19,8 +19,12 @@ import { flattenWires, isSolved, shouldCut, wireByGlobalIndex } from './solve.js
  *    satisfies the idempotency AC.
  *  - Cutting an already-severed wire is a no-op (idempotent — never a second
  *    strike for the same wire).
- *  - NAV is purely a view change; it never strikes, never solves, and never
- *    affects occurrence counting (which is global and view-independent).
+ *  - NAV down while the current panel still has an uncut should-cut wire is a
+ *    strike and the panel does NOT change (manual p.14: "Do not switch to the
+ *    next panel until you are sure that you have cut all necessary wires").
+ *    Nothing is consumed, so every further early press strikes again.
+ *  - NAV up is always free. NAV never solves and never affects occurrence
+ *    counting (which is global and view-independent).
  *  - MODULE_RESET (forwarded whole by the bomb reducer, bypassing its
  *    solved-inert guard) re-arms: all wires uncut, currentPanel back to 0.
  *  - No Date.now(), no Math.random(), no I/O.
@@ -63,6 +67,9 @@ export const wireSequencesReducer: Reducer<ModuleState<WireSequencesState>, unkn
     const next = Math.min(Math.max(state.data.currentPanel + delta, 0), last);
     // Clamped at a boundary → same panel → return the SAME object (no alloc).
     if (next === state.data.currentPanel) return state;
+    if (action.direction === 'down' && panelNeedsCut(state.data, state.data.currentPanel)) {
+      return { ...state, status: 'struck' }; // left too early → strike, stay put
+    }
     return { ...state, data: { ...state.data, currentPanel: next } };
   }
 

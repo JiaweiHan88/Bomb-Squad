@@ -2,8 +2,9 @@
  * wire-sequences — the first genuinely STATEFUL Medium module (Story 6.3, FR26).
  *
  * Several panels (1–3 wires each), navigated one at a time with up/down. Each
- * wire has a colour (red/blue/black) and a connection letter (A/B/C). A wire is
- * cut per the page-14 CUT_RULES table, keyed by its colour and its CUMULATIVE
+ * wire has a colour (red/blue/black) and runs from a numbered terminal on the
+ * left (1/2/3) to a lettered terminal on the right (A/B/C) — wires may cross, so
+ * the Defuser has to trace them. A wire is cut per the page-14 CUT_RULES table, keyed by its colour and its CUMULATIVE
  * occurrence across ALL panels (panel-major, slot-minor reading order) — not its
  * panel-local position. The module auto-solves the instant every should-cut wire
  * is severed (no submit). Pure logic lives HERE in packages/shared so both the
@@ -19,6 +20,9 @@ export const WIRE_SEQ_COLORS = ['red', 'blue', 'black'] as const;
 
 /** The three connection letters a wire can attach to. */
 export const WIRE_SEQ_LETTERS = ['A', 'B', 'C'] as const;
+
+/** Numbered left-hand terminals per panel (labelled 1..3 top to bottom). */
+export const WIRE_SEQ_SLOTS = 3;
 
 export type WireSeqColor = (typeof WIRE_SEQ_COLORS)[number];
 export type WireSeqLetter = (typeof WIRE_SEQ_LETTERS)[number];
@@ -37,13 +41,16 @@ export const WIRE_SEQ_COLOR_LABELS: Readonly<Record<WireSeqColor, string>> = {
 
 export interface WireSeqWire {
   readonly color: WireSeqColor;
+  /** 0-based left terminal the wire starts at (0 → "1" … 2 → "3"). */
+  readonly slot: number;
+  /** Right-hand terminal the wire ends at. Several wires may share one. */
   readonly letter: WireSeqLetter;
   /** A severed wire stays severed until MODULE_RESET (cuts are physical). */
   readonly cut: boolean;
 }
 
 export interface WireSeqPanel {
-  /** 1–3 wires in distinct vertical slots. */
+  /** 1–3 wires in distinct slots, sorted by slot — array order IS reading order. */
   readonly wires: ReadonlyArray<WireSeqWire>;
 }
 

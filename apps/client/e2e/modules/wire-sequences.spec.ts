@@ -3,8 +3,8 @@
  * STATEFUL Medium module (multi-panel, up/down nav, cumulative-occurrence
  * auto-solve). Should-cut wires are recomputed from PUBLIC state via the
  * shared `shouldCut` (global reading order); the spec navigates the real
- * panels, cuts through the canvas, and covers the wrong-cut strike (wire
- * stays severed — physical-cut contract).
+ * panels, cuts through the canvas, and covers both strikes: a wrong cut (wire
+ * stays severed — physical-cut contract) and moving down too early (stays put).
  */
 import { test, expect } from '@playwright/test';
 import { shouldCut, type WireSequencesState } from '@bomb-squad/shared';
@@ -17,19 +17,18 @@ function globalIndex(state: WireSequencesState, panel: number, slot: number): nu
 }
 
 /**
- * Click the wire OFF-CENTRE (local +0.10 along the cylinder, well inside the
- * grommets at ±0.21). Empirically mapped: a small unidentified raycast plane
- * (local x ∈ [-0.05, 0] at row height, likely a troika Text SDF plane) swallows
- * dead-centre clicks on this module's middle row. Deterministic, and a human
- * clicks anywhere on the wire anyway.
+ * Click the wire near its NUMBERED end (local -x runs back along the wire).
+ * Wires cross mid-panel and may share a letter, but every wire starts at its own
+ * number, so this is the one stretch no other wire can cover. It also avoids the
+ * dead-centre raycast occluder noted in deferred-work.md.
  */
-const WIRE_CLICK_OFFSET: [number, number, number] = [0.1, 0, 0];
+const WIRE_CLICK_OFFSET: [number, number, number] = [-0.15, 0, 0];
 
-test('wire-sequences: nav + cumulative-occurrence cuts solve; a wrong cut strikes and stays severed', async ({
+test('wire-sequences: nav + cumulative-occurrence cuts solve; a wrong cut and an early down both strike', async ({
   page,
 }) => {
   // Deterministic seed choice: walk fixed candidates until panel 0 carries a
-  // NON-should-cut wire (for the strike leg). Generation is seeded, so the
+  // NON-should-cut wire AND a should-cut one (for the two strike legs). Generation is seeded, so the
   // chosen seed is identical on every run.
   let data!: WireSequencesState;
   let wrongGlobal = -1;
@@ -38,12 +37,13 @@ test('wire-sequences: nav + cumulative-occurrence cuts solve; a wrong cut strike
     const wrongSlot = data.panels[0]!.wires.findIndex(
       (_, s) => !shouldCut(data, globalIndex(data, 0, s)),
     );
-    if (wrongSlot >= 0) {
+    const needsCut = data.panels[0]!.wires.some((_, s) => shouldCut(data, globalIndex(data, 0, s)));
+    if (wrongSlot >= 0 && needsCut) {
       wrongGlobal = globalIndex(data, 0, wrongSlot);
       break;
     }
   }
-  expect(wrongGlobal, 'no candidate seed produced a non-should-cut wire on panel 0').not.toBe(-1);
+  expect(wrongGlobal, 'no candidate seed produced both a should-cut and a non-should-cut wire on panel 0').not.toBe(-1);
   await waitForMesh(page, `m0-wseq-wire-0`);
 
   // Wrong cut → strike, and the wire stays PHYSICALLY severed (no re-strike
@@ -53,6 +53,12 @@ test('wire-sequences: nav + cumulative-occurrence cuts solve; a wrong cut strike
   const struck = await waitForBomb(page, (b) => b.strikes === 1);
   const struckData = struck.modules[0]!.data as WireSequencesState;
   expect(struckData.panels[0]!.wires.map((w) => w.cut)).toContain(true);
+
+  // Moving down with a should-cut wire still uncut → strike, panel unchanged.
+  await clickMesh(page, `m0-wseq-nav-down`);
+  await expect(inspectorRow(page, 'strikes')).toHaveText('2');
+  const early = await waitForBomb(page, (b) => b.strikes === 2);
+  expect((early.modules[0]!.data as WireSequencesState).currentPanel).toBe(0);
 
   // Solve: per panel, cut every should-cut wire (global reading order), then
   // navigate down. Auto-solves on the final should-cut cut — no submit.
@@ -78,4 +84,5 @@ test('wire-sequences: nav + cumulative-occurrence cuts solve; a wrong cut strike
   }
   await expect(inspectorRow(page, 'status')).toHaveText('solved');
   await expect(inspectorRow(page, 'bomb.solved')).toHaveText('true');
+  await expect(inspectorRow(page, 'strikes')).toHaveText('2'); // finishing each panel first never strikes
 });

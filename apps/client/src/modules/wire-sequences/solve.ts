@@ -7,5 +7,7 @@ export {
   isSolved,
   wireByGlobalIndex,
   maxColorOccurrence,
+  panelNeedsCut,
+  hasCrossedWires,
   type FlatWire,
 } from '@bomb-squad/shared';

@@ -16,9 +16,11 @@ import {
 import { generateWireSequences } from '../generate.js';
 import {
   flattenWires,
+  hasCrossedWires,
   isSolved,
   maxColorOccurrence,
   occurrenceOf,
+  panelNeedsCut,
   shouldCut,
   wireByGlobalIndex,
 } from '../solve.js';
@@ -27,8 +29,9 @@ import { getWireSequencesManualPages } from '../manual.js';
 
 // ---- helpers -----------------------------------------------------------------
 
-const wire = (color: WireSeqColor, letter: WireSeqLetter, cut = false): WireSeqWire => ({
+const wire = (color: WireSeqColor, letter: WireSeqLetter, cut = false, slot = 0): WireSeqWire => ({
   color,
+  slot,
   letter,
   cut,
 });
@@ -36,11 +39,11 @@ const wire = (color: WireSeqColor, letter: WireSeqLetter, cut = false): WireSeqW
 /** Build a state from a compact panel spec: [[ 'red:A', ... ], ...]. */
 const build = (panels: string[][], currentPanel = 0): WireSequencesState => ({
   panels: panels.map((slots) => ({
-    wires: slots.map((s) => {
+    wires: slots.map((s, slot) => {
       const [color, rest] = s.split(':');
       const cut = rest.endsWith('*');
       const letter = (cut ? rest.slice(0, -1) : rest) as WireSeqLetter;
-      return wire(color as WireSeqColor, letter, cut);
+      return wire(color as WireSeqColor, letter, cut, slot);
     }),
   })),
   currentPanel,
@@ -196,6 +199,25 @@ describe('isSolved — every should-cut wire severed (AC3)', () => {
   });
 });
 
+describe('panelNeedsCut / hasCrossedWires — generation gates', () => {
+  it('panelNeedsCut is per panel but judged by cumulative occurrence', () => {
+    // red:C on panel 1 would be a cut as 1st red, but it is the 2nd red (→ B).
+    const s = build([['red:A', 'blue:B'], ['red:C'], ['blue:A']]);
+    expect([0, 1, 2].map((p) => panelNeedsCut(s, p))).toEqual([true, false, true]);
+    expect(panelNeedsCut(s, 9)).toBe(false);
+    // satisfied once the should-cut wire is severed
+    expect(panelNeedsCut(build([['red:A', 'blue:B*']]), 0)).toBe(false);
+  });
+
+  it('hasCrossedWires: true only when a lower-numbered wire ends lower', () => {
+    const crossed = (slots: string[]) => hasCrossedWires(build([slots]).panels[0]);
+    expect(crossed(['red:C', 'red:A'])).toBe(true);
+    expect(crossed(['red:A', 'red:B', 'red:C'])).toBe(false);
+    expect(crossed(['red:B', 'red:B'])).toBe(false); // converge, not cross
+    expect(crossed(['red:C'])).toBe(false);
+  });
+});
+
 // ---- generate (AC1) ---------------------------------------------------------
 
 describe('generateWireSequences — determinism + invariants (AC1)', () => {
@@ -213,16 +235,21 @@ describe('generateWireSequences — determinism + invariants (AC1)', () => {
     expect(flattenWires(s).every((f) => f.wire.cut === false)).toBe(true);
   });
 
-  it('sweep: never born-solved, ≤9 per colour, 3–4 panels, 1–3 distinct-slot wires', () => {
+  it('sweep: last panel needs a cut, some wires cross, ≤9 per colour, 3–4 panels, 1–3 distinct-slot wires', () => {
     for (let seed = 0; seed < 400; seed++) {
       const s = generateWireSequences(seed);
       expect(isSolved(s)).toBe(false); // ≥1 should-cut wire (AC1)
+      expect(panelNeedsCut(s, s.panels.length - 1)).toBe(true); // no skippable ending
+      expect(s.panels.some(hasCrossedWires)).toBe(true); // tracing needed
       expect(maxColorOccurrence(s)).toBeLessThanOrEqual(MAX_OCCURRENCE);
       expect(s.panels.length).toBeGreaterThanOrEqual(3);
       expect(s.panels.length).toBeLessThanOrEqual(4);
       for (const panel of s.panels) {
         expect(panel.wires.length).toBeGreaterThanOrEqual(1);
         expect(panel.wires.length).toBeLessThanOrEqual(3);
+        const slots = panel.wires.map((w) => w.slot);
+        expect(slots).toEqual([...new Set(slots)].sort((a, b) => a - b)); // distinct, reading order
+        for (const slot of slots) expect([0, 1, 2]).toContain(slot);
       }
     }
   });
@@ -298,8 +325,9 @@ describe('wireSequencesReducer — CUT progression + auto-solve (AC3)', () => {
 });
 
 describe('wireSequencesReducer — NAV (AC4)', () => {
-  it('down = next, up = previous, clamped at both boundaries; never strikes/solves', () => {
-    let state = armed(build([['red:A'], ['blue:B'], ['black:C']], 0));
+  it('down = next, up = previous, clamped at both boundaries', () => {
+    // No uncut should-cut wire on panels 0 and 1, so moving down is free.
+    let state = armed(build([['red:A'], ['blue:B*'], ['black:C']], 0));
     // up at first panel → clamped, same object
     expect(wireSequencesReducer(state, { type: 'NAV', direction: 'up' })).toBe(state);
     state = wireSequencesReducer(state, { type: 'NAV', direction: 'down' }) as typeof state;
@@ -311,6 +339,33 @@ describe('wireSequencesReducer — NAV (AC4)', () => {
     expect(wireSequencesReducer(state, { type: 'NAV', direction: 'down' })).toBe(state);
     state = wireSequencesReducer(state, { type: 'NAV', direction: 'up' }) as typeof state;
     expect(state.data.currentPanel).toBe(1);
+  });
+
+  it('down with a should-cut wire still uncut → struck, same panel; each press strikes', () => {
+    const state = armed(WORKED()); // panel 0 needs blue:B
+    const struck = wireSequencesReducer(state, { type: 'NAV', direction: 'down' });
+    expect(struck.status).toBe('struck');
+    expect(struck.data).toBe(state.data); // did not move, nothing severed
+    const again = wireSequencesReducer({ ...struck, status: 'armed' }, { type: 'NAV', direction: 'down' });
+    expect(again.status).toBe('struck');
+  });
+
+  it('down is free once the panel is finished, even with a wrong wire severed', () => {
+    let state = armed(WORKED());
+    state = wireSequencesReducer(state, { type: 'CUT', wireIndex: 0 }) as typeof state; // wrong
+    state = wireSequencesReducer({ ...state, status: 'armed' }, { type: 'CUT', wireIndex: 1 }) as typeof state;
+    const next = wireSequencesReducer(state, { type: 'NAV', direction: 'down' });
+    expect(next.status).toBe('armed');
+    expect(next.data.currentPanel).toBe(1);
+  });
+
+  it('up never strikes, and down on the last panel is a no-op, with cuts outstanding', () => {
+    const middle = armed({ ...WORKED(), currentPanel: 1 }); // black:C outstanding
+    const up = wireSequencesReducer(middle, { type: 'NAV', direction: 'up' });
+    expect(up.status).toBe('armed');
+    expect(up.data.currentPanel).toBe(0);
+    const last = armed({ ...WORKED(), currentPanel: 2 }); // blue:A outstanding
+    expect(wireSequencesReducer(last, { type: 'NAV', direction: 'down' })).toBe(last);
   });
 
   it('NAV never changes occurrence counting (occurrence is view-independent, AC5)', () => {
@@ -367,6 +422,13 @@ describe('getWireSequencesManualPages — renders exactly CUT_RULES (no divergen
     const pages = getWireSequencesManualPages();
     expect(pages).toHaveLength(1);
     expect(pages[0].chapterId).toBe(WIRE_SEQUENCES_MODULE_ID);
+  });
+
+  it('warns against switching panels early, in every locale', () => {
+    const text = (locale: 'en' | 'zh') =>
+      getWireSequencesManualPages(locale)[0].sections.map((s) => s.content).join(' ');
+    expect(text('en')).toContain('Moving on too early is a strike');
+    expect(text('zh')).toContain('过早切换会记一次失误');
   });
 
   it('each colour table reconstructs CUT_RULES cell-for-cell', () => {
