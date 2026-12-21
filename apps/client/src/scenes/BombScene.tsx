@@ -74,6 +74,10 @@ function CameraRig({ slots, readOnly = false }: { slots: ModuleSlot[]; readOnly?
     controls.mouseButtons.wheel = CameraControlsImpl.ACTION.DOLLY;
   }, []);
 
+  // Focus belongs to one bomb. The scene unmounts when its round resolves, so drop
+  // it here — else this Defuser's NEXT bomb opens zoomed in on the last module.
+  useEffect(() => () => useUiStore.getState().setActiveModuleIndex(null), []);
+
   // AC1: ESC returns to overview (clears focus; the pose effect below moves the
   // camera). Story 9.4: no focus to clear on a read-only bomb — skip the listener.
   useEffect(() => {
