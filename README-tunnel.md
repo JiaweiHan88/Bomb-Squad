@@ -1,12 +1,58 @@
-# Play over the internet — local Docker + ngrok (no voice, 2 players)
+# Play over the internet from your own machine (no voice)
 
-A lightweight way to invite friends to play the bomb-defusal game over the internet
-while the whole stack runs on your machine in Docker. Voice is disabled; the game is
-exposed through a single ngrok HTTP tunnel.
+Two ways to invite people to a game running in Docker on your PC. Both leave voice
+off (use your team call) and need no router or port-forwarding changes.
 
-Branch: `worktree-vercel-2p-lite`. Run everything from this worktree directory.
+| | Link | Browser warning | Cost |
+|---|---|---|---|
+| **A. Cloudflare Tunnel + your own domain** (recommended) | Permanent, e.g. `https://bombsquad.example.com` | None | Free |
+| **B. ngrok** | Changes on every restart | Interstitial page per new link | Free |
 
 ---
+
+## A. Cloudflare Tunnel with your own domain
+
+### One-time setup
+
+1. **Put the domain's DNS on Cloudflare** (free plan). In the Cloudflare dashboard
+   add the domain, check that the imported DNS records match what your current
+   provider lists (website, email `MX`/`TXT`), then replace the nameservers at
+   your registrar with the two Cloudflare gives you. Turn DNSSEC off at the
+   registrar first if it is on. The domain stays registered where it is.
+2. **Create the tunnel.** Dashboard → **Networking → Tunnels → Create a tunnel**
+   and name it. On the install screen choose **Docker** and copy the long string
+   after `--token` — do not run the command itself.
+3. **Give the stack the token and start it.** Add to `.env` (gitignored):
+   `CLOUDFLARE_TUNNEL_TOKEN=<token>`, then run `bash scripts/tunnel.sh up`. The
+   dashboard shows the tunnel as connected; select **Continue**.
+4. **Route a hostname to the game.** Open the tunnel → **Routes → Add route →
+   Published application**. Subdomain `bombsquad`, your domain, **Service URL**
+   `http://caddy:80`.
+
+### Each session
+
+```bash
+bash scripts/tunnel.sh up       # build + start game stack and tunnel
+bash scripts/tunnel.sh down     # stop everything (the link goes offline)
+bash scripts/tunnel.sh logs     # tunnel / server / caddy logs
+```
+
+`up` waits for health checks, then prints the tunnel's `Registered tunnel
+connection` lines. The game is then live at your hostname. Create a session, and
+send colleagues the lobby's share link.
+
+The stack is defined by `docker-compose.yml` + `docker-compose.tunnel.yml`: the
+overlay adds the `cloudflared` container, serves Caddy over plain http (Cloudflare
+provides HTTPS), and compiles the voice UI out of the client.
+
+> The hostname is public while the stack is up: anyone who has the link can open
+> the game and host a session on your machine. Run `down` when you are not
+> playing, or put a Cloudflare Access policy on the hostname to restrict who can
+> load it.
+
+---
+
+## B. ngrok (no domain needed)
 
 ## How it works
 
@@ -29,10 +75,8 @@ Branch: `worktree-vercel-2p-lite`. Run everything from this worktree directory.
 
 ## One-time setup
 
-1. **`.env`** must exist in this worktree (a fresh worktree doesn't inherit the
-   gitignored `.env`). It's already present here; if you recreate the worktree, copy
-   it from the main checkout. The `LIVEKIT_*` / `TURN_*` values only need to be
-   non-empty (config validation) — the containers never run.
+1. **`.env`** must exist (copy `.env.example`). The `LIVEKIT_*` / `TURN_*` values
+   only need to be non-empty (config validation) — the containers never run.
 2. `.env` sets **`VITE_VOICE_ENABLED=false`** — this is what disables voice. Leave it
    set for this deploy.
 3. Install [ngrok](https://ngrok.com/download) and add your authtoken once:
@@ -83,11 +127,11 @@ Share the `https://…ngrok-free.app` URL it prints.
 
 ## How to play (2 players + you hosting)
 
-The game has a **facilitator** (host) who can't defuse, plus the players. For a
-2-player co-op on a single team:
+The game has a **facilitator** (host) who creates the session and can also opt
+onto a team to play. For a 2-player co-op on a single team with you hosting only:
 
-1. Open the ngrok URL in a **spare tab** as the **facilitator** → create a session.
-2. Your 2 friends open the same URL and join with the session's **join code**.
+1. Open the URL as the **facilitator** → create a session.
+2. Your 2 friends open the lobby's share link (or join with the **join code**).
 3. As facilitator, assign **both friends to Team A** (leave Team B empty), then
    configure and start rounds.
 4. Each round, one is **Defuser** (drives the 3D bomb) and the other is **Expert**

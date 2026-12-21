@@ -1,0 +1,38 @@
+# Home-hosted public play through a Cloudflare Tunnel (no in-game voice).
+#
+# Layered on the base file by scripts/tunnel.sh:
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up ...
+# Passing -f explicitly means docker-compose.override.yml is NOT auto-merged, so
+# this file repeats the one thing the tunnel needs from it (the plain-http Caddy
+# config) and leaves the LiveKit dev override out — LiveKit/coturn never start.
+#
+# Traffic path: browser → https://<your hostname> (Cloudflare terminates TLS)
+#   → cloudflared (dials OUT from this machine; no router/port-forwarding)
+#   → http://caddy:80 on the compose network → client SPA / server socket.
+services:
+  client:
+    build:
+      args:
+        # A tunnel carries HTTP/WebSocket only, not LiveKit's media ports, so the
+        # voice UI is compiled out regardless of what .env says.
+        VITE_VOICE_ENABLED: "false"
+
+  caddy:
+    volumes:
+      # Plain http on :80 with no HTTPS redirect — Cloudflare already serves the
+      # public side over HTTPS, and a redirect here would loop.
+      - ./Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    # Remotely-managed tunnel: the hostname → http://caddy:80 route lives in the
+    # Cloudflare dashboard; this container only needs the tunnel's token.
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env (see README-tunnel.md)}"
+    depends_on:
+      caddy:
+        condition: service_healthy
