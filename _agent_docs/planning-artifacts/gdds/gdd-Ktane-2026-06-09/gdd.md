@@ -217,7 +217,9 @@ A single coloured button with a label. Evaluate rules in order; apply the first 
 6. Red + label "Hold" → **press and release**
 7. None of the above → **hold**
 
-**Releasing a held button** (a coloured strip lights up on the right side of the module):
+**Tap vs hold:** a press shorter than 0.5 s is a press-and-release; 0.5 s or longer is a hold. Doing the other one than the rule asks for is a strike. The server times the press and reads the countdown digits itself; a client may date its own press or release back by at most 0.4 s to cover network lag.
+
+**Releasing a held button** (a coloured strip lights up on the right side of the module once the press has lasted 0.5 s):
 
 | Strip colour | Release when the timer shows... |
 |---|---|

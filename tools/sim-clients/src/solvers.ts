@@ -20,6 +20,7 @@ import {
   type ButtonAction,
   decideButton,
   releaseDigitFor,
+  HOLD_THRESHOLD_MS,
   PASSWORDS_MODULE_ID,
   type PasswordsState,
   type PasswordsAction,
@@ -27,16 +28,27 @@ import {
   LETTERS_PER_COLUMN,
 } from '@bomb-squad/shared';
 
+/** Module actions minus the instant `at`, which the bot stamps at emit time. */
+type WithoutAt<T> = T extends unknown ? Omit<T, 'at'> : never;
+export type BotAction = WithoutAt<WiresAction | ButtonAction | PasswordsAction>;
+
 /**
- * One step in a solve plan. `emit` is an immediate MODULE_INTERACT action;
- * `release-on-digit` is the button HOLD case — the caller presses, then watches
- * the live timer and emits RELEASE once the displayed digits include `digit`
- * (the reducer checks `timerDigits.includes(...)`). Modelled as a step rather
- * than baked into the action because only the caller has the live TimerState.
+ * One step in a solve plan. `emit` is an immediate MODULE_INTERACT action (the
+ * caller adds `at`); `pauseMs`, when set, replaces the caller's normal pacing
+ * before the NEXT step — The Button judges tap vs hold by press length, so its
+ * press steps pin how long the button stays down. `release-on-digit` is the
+ * button HOLD case — the caller keeps the button down past the hold threshold,
+ * watches the live timer and emits RELEASE once the displayed digits include
+ * `digit`. Modelled as a step rather than baked into the action because only
+ * the caller has the live TimerState.
  */
 export type SolveStep =
-  | { kind: 'emit'; action: WiresAction | ButtonAction | PasswordsAction }
+  | { kind: 'emit'; action: BotAction; pauseMs?: number }
   | { kind: 'release-on-digit'; digit: number };
+
+/** A press this short is a TAP; this long, a HOLD (with margin either side of the threshold). */
+const TAP_MS = 60;
+const HOLD_MS = HOLD_THRESHOLD_MS + 250;
 
 /**
  * The ordered moves that solve `module`, or `null` if this module type is not
@@ -56,15 +68,15 @@ export function solveModule(module: ModuleState<unknown>): SolveStep[] | null {
       const data = module.data as ButtonState;
       const decision = decideButton(data.color, data.label, data.ctx);
       if (decision === 'tap') {
-        // Tap-answer solves on any release; the timer is irrelevant.
+        // Tap-answer: a quick press-and-release solves; the timer is irrelevant.
         return [
-          { kind: 'emit', action: { type: 'PRESS' } },
+          { kind: 'emit', action: { type: 'PRESS' }, pauseMs: TAP_MS },
           { kind: 'emit', action: { type: 'RELEASE', timerDigits: [] } },
         ];
       }
-      // Hold-answer: press, then release when the displayed time shows the digit.
+      // Hold-answer: press, hold past the threshold, release when the timer shows the digit.
       return [
-        { kind: 'emit', action: { type: 'PRESS' } },
+        { kind: 'emit', action: { type: 'PRESS' }, pauseMs: 0 },
         { kind: 'release-on-digit', digit: releaseDigitFor(data.stripColor) },
       ];
     }
@@ -91,9 +103,8 @@ export function solveModule(module: ModuleState<unknown>): SolveStep[] | null {
 }
 
 /**
- * A single deliberately-wrong action that produces a strike on `module`, or
- * `null` if this module type cannot be struck by one action (a tap-answer button
- * always solves on release, so it has no one-shot strike). Used by `--outcome
+ * A single deliberately-wrong interaction that produces a strike on `module`, or
+ * `null` if this module type cannot be struck by one. Used by `--outcome
  * strike`; the caller falls through to the next module when this returns null.
  */
 export function strikeModule(module: ModuleState<unknown>): SolveStep[] | null {
@@ -120,11 +131,12 @@ export function strikeModule(module: ModuleState<unknown>): SolveStep[] | null {
     case BUTTON_MODULE_ID: {
       const data = module.data as ButtonState;
       const decision = decideButton(data.color, data.label, data.ctx);
-      if (decision === 'tap') return null; // a tap always solves on release
-      const wrong = (releaseDigitFor(data.stripColor) + 1) % 10;
+      // Do the other one: hold a tap-answer button, tap a hold-answer button.
+      // (The server reads the timer digits itself, so a "wrong digit" claim
+      // can no longer force a strike — the press length can.)
       return [
-        { kind: 'emit', action: { type: 'PRESS' } },
-        { kind: 'emit', action: { type: 'RELEASE', timerDigits: [wrong] } },
+        { kind: 'emit', action: { type: 'PRESS' }, pauseMs: decision === 'tap' ? HOLD_MS : TAP_MS },
+        { kind: 'emit', action: { type: 'RELEASE', timerDigits: [] } },
       ];
     }
     case PASSWORDS_MODULE_ID: {
@@ -147,6 +159,9 @@ export function strikeModule(module: ModuleState<unknown>): SolveStep[] | null {
 
 /** Re-export for the caller: the timer-display digit extraction (mirrors the client). */
 export { displayedTimerDigits } from './timerDigits.js';
+
+/** How long the caller keeps a HOLD-answer button down before watching for the digit. */
+export const BOT_HOLD_MS = HOLD_MS;
 
 /** The one word the columns can spell (generation guarantees exactly one), or null. */
 function uniqueSpellableWord(columns: ReadonlyArray<ReadonlyArray<string>>): string | null {

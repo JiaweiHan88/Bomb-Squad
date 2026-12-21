@@ -5,17 +5,30 @@
  * ctx) via the shared `decideButton`; the hold-release digit from the strip
  * colour via `releaseDigitFor` — never a baked answer (the module stores none).
  *
- * This spec picks a HOLD-answer instance (the richer path) and drives both
- * surfaces on it via the sandbox's frozen-clock control: releasing while the
- * displayed timer does NOT show the strip's digit strikes; releasing while it
- * DOES show the digit solves. A single canvas click on the cap fires the
- * pointerdown→PRESS then pointerup→RELEASE pair (interaction.ts), and RELEASE
- * reads the frozen timer we set — so no live countdown or `waitForTimeout` (AC3).
+ * TAP vs HOLD is judged by press length (HOLD_THRESHOLD_MS): an instant click
+ * is a tap; `clickMesh(..., { holdMs })` keeps the pointer down past the
+ * threshold for a hold. The HOLD-answer spec drives all three outcomes via the
+ * sandbox's frozen-clock control: a tap strikes; a hold released while the timer
+ * does NOT show the strip's digit strikes; a hold released while it DOES solves.
+ * RELEASE reads the frozen timer we set, so there is no live countdown. The
+ * TAP-answer spec proves the mirror: a hold strikes, a tap solves.
  */
 import { test, expect } from '@playwright/test';
-import { decideButton, releaseDigitFor, type ButtonState } from '@bomb-squad/shared';
+import { decideButton, releaseDigitFor, HOLD_THRESHOLD_MS, type ButtonState } from '@bomb-squad/shared';
 import { clickMesh, waitForBomb, waitForMesh } from '../helpers/canvas.js';
 import { generateSandboxModule, inspectorRow } from '../helpers/sandbox.js';
+
+/** Long enough past the threshold that frame jitter can't turn it into a tap. */
+const HOLD = { holdMs: HOLD_THRESHOLD_MS + 300 };
+
+/** Generate seeds in order until the instance's answer is `want`. */
+async function instanceWithAnswer(page: import('@playwright/test').Page, want: 'tap' | 'hold') {
+  for (let seed = 1; seed <= 60; seed++) {
+    const data = await generateSandboxModule<ButtonState>(page, 'the-button', String(seed));
+    if (decideButton(data.color, data.label, data.ctx) === want) return data;
+  }
+  throw new Error(`no ${want}-answer instance in seeds 1..60`);
+}
 
 /** Freeze the sandbox clock at `seconds` (single digit) and confirm it landed. */
 async function setClock(page: import('@playwright/test').Page, seconds: number) {
@@ -32,18 +45,12 @@ async function setClock(page: import('@playwright/test').Page, seconds: number) 
   await expect(label).toContainText(`digits [0, 0, ${seconds}]`);
 }
 
-test('the-button: a hold released on the wrong timer digit strikes; releasing on the right digit solves', async ({
+test('the-button (hold answer): a tap strikes, a hold on the wrong digit strikes, a hold on the right digit solves', async ({
   page,
 }) => {
-  // Deterministic seed choice: walk fixed candidates until the instance's answer
-  // is HOLD (so both the strike and the solve are exercisable via the clock). The
-  // ctx is the fixed sandbox context, so decideButton is stable per seed.
-  let data!: ButtonState;
-  for (const seed of ['7', '1', '2', '3', '4', '5', '6', '8', '9', '10']) {
-    data = await generateSandboxModule<ButtonState>(page, 'the-button', seed);
-    if (decideButton(data.color, data.label, data.ctx) === 'hold') break;
-  }
-  expect(decideButton(data.color, data.label, data.ctx), 'need a hold-answer instance').toBe('hold');
+  // Deterministic: the ctx is the fixed sandbox context, so decideButton is
+  // stable per seed and the first hold-answer seed is always the same one.
+  const data = await instanceWithAnswer(page, 'hold');
   await waitForMesh(page, 'm0-button');
 
   const releaseDigit = releaseDigitFor(data.stripColor);
@@ -56,14 +63,33 @@ test('the-button: a hold released on the wrong timer digit strikes; releasing on
     'wrong-release timer digits must exclude the strip digit',
   ).not.toContain(releaseDigit);
 
-  // Wrong release: hold, then release while the timer shows a non-matching digit.
-  await setClock(page, wrongSeconds);
+  // Tapping a hold-answer button strikes, even with the right digit showing.
+  await setClock(page, releaseDigit);
   await clickMesh(page, 'm0-button');
   await expect(inspectorRow(page, 'strikes')).toHaveText('1');
   await waitForBomb(page, (b) => b.strikes === 1 && b.modules[0]!.status !== 'solved');
 
-  // Correct release: hold, then release while the timer shows the strip's digit.
+  // Hold, then release while the timer shows a non-matching digit → strike.
+  await setClock(page, wrongSeconds);
+  await clickMesh(page, 'm0-button', HOLD);
+  await expect(inspectorRow(page, 'strikes')).toHaveText('2');
+  await waitForBomb(page, (b) => b.strikes === 2 && b.modules[0]!.status !== 'solved');
+
+  // Hold, then release while the timer shows the strip's digit → solved.
   await setClock(page, releaseDigit);
+  await clickMesh(page, 'm0-button', HOLD);
+  await expect(inspectorRow(page, 'status')).toHaveText('solved');
+  await expect(inspectorRow(page, 'bomb.solved')).toHaveText('true');
+});
+
+test('the-button (tap answer): holding strikes, a tap solves', async ({ page }) => {
+  await instanceWithAnswer(page, 'tap');
+  await waitForMesh(page, 'm0-button');
+
+  await clickMesh(page, 'm0-button', HOLD);
+  await expect(inspectorRow(page, 'strikes')).toHaveText('1');
+  await waitForBomb(page, (b) => b.strikes === 1 && b.modules[0]!.status !== 'solved');
+
   await clickMesh(page, 'm0-button');
   await expect(inspectorRow(page, 'status')).toHaveText('solved');
   await expect(inspectorRow(page, 'bomb.solved')).toHaveText('true');

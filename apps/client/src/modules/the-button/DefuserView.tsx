@@ -1,14 +1,16 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Text } from '@react-three/drei';
 import { useGameStore } from '../../store/gameStore.js';
 import { serverNow } from '../../net/serverClock.js';
-import { formatTimerDisplay, timerRemainingMs } from '../../scenes/timerLcd.js';
+import { timerDisplayDigits } from '@bomb-squad/shared';
+import { timerRemainingMs } from '../../scenes/timerLcd.js';
 import type { ModuleDefuserViewProps } from '../registry.js';
 import { dispatchModuleAction } from '../dispatch.js';
 import { modulePressHoldHandlers } from '../interaction.js';
 import {
   BUTTON_MODULE_ID,
   BUTTON_COLOR_LABELS,
+  HOLD_THRESHOLD_MS,
   type ButtonColor,
   type StripColor,
   type ButtonState,
@@ -21,11 +23,15 @@ import {
  * chrome.
  *
  * Interaction is the 5.1 press/hold primitive (modulePressHoldHandlers): PRESS
- * on pointer-down, RELEASE on pointer-up. The reducer judges tap-vs-hold — the
- * view never measures duration (interaction.ts contract). RELEASE carries the
- * digits currently shown on the timer LCD so the reducer can check the strip
- * rule purely (project-context: pass time as state input, never read a clock in
- * logic; here the read happens in the view at the release instant).
+ * on pointer-down, RELEASE on pointer-up, each stamped with its instant `at` on
+ * the (estimated) server clock. The reducer judges tap-vs-hold from those
+ * instants — the view never decides (interaction.ts contract). RELEASE also
+ * carries the digits shown on the timer LCD. In a real round the server clamps
+ * `at` and recomputes the digits itself (moduleHandlers); the client values only
+ * stand in the sandbox, which runs the reducer locally.
+ *
+ * The strip lights only once the press has lasted HOLD_THRESHOLD_MS (timed from
+ * the authoritative `heldSince`), so a tap never reveals it.
  *
  * Body budget: the bay faceplate is 0.8×0.55 and ModuleBay mounts this group at
  * [0, -0.04, faceZ] — geometry stays within ~0.7×0.4, shallow z.
@@ -55,13 +61,10 @@ const STRIP_X = 0.27; // release strip sits on the button's right side
 /** The digits currently shown on the countdown LCD (e.g. "1:43" → [1,4,3]).
  *  Read at the release instant from the authoritative server TimerState; an
  *  absent timer (e.g. the bare sandbox) yields no digits → a hold cannot match. */
-function currentTimerDigits(): number[] {
+function currentTimerDigits(at: number): number[] {
   const timer = useGameStore.getState().timer;
   if (timer === null) return [];
-  return formatTimerDisplay(timerRemainingMs(timer, serverNow()))
-    .replace(/\D/g, '')
-    .split('')
-    .map(Number);
+  return timerDisplayDigits(timerRemainingMs(timer, at));
 }
 
 function selectButtonData(moduleIndex: number) {
@@ -82,8 +85,11 @@ export function ButtonDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
   const handlers = useMemo(
     () =>
       modulePressHoldHandlers(
-        () => dispatchModuleAction(moduleIndex, { type: 'PRESS' }),
-        () => dispatchModuleAction(moduleIndex, { type: 'RELEASE', timerDigits: currentTimerDigits() }),
+        () => dispatchModuleAction(moduleIndex, { type: 'PRESS', at: serverNow() }),
+        () => {
+          const at = serverNow();
+          dispatchModuleAction(moduleIndex, { type: 'RELEASE', at, timerDigits: currentTimerDigits(at) });
+        },
       ),
     [moduleIndex],
   );
@@ -93,10 +99,26 @@ export function ButtonDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
     [],
   );
 
+  // Strip lights HOLD_THRESHOLD_MS after the authoritative press instant.
+  const held = data?.held ?? false;
+  const heldSince = data?.heldSince ?? null;
+  const [stripLit, setStripLit] = useState(false);
+  useEffect(() => {
+    if (!held || heldSince === null) {
+      setStripLit(false);
+      return;
+    }
+    const wait = heldSince + HOLD_THRESHOLD_MS - serverNow();
+    setStripLit(wait <= 0);
+    if (wait <= 0) return;
+    const id = setTimeout(() => setStripLit(true), wait);
+    return () => clearTimeout(id);
+  }, [held, heldSince]);
+
   if (!data) return null;
 
   const tint = BUTTON_TINTS[data.color];
-  const stripTint = data.held ? STRIP_TINTS[data.stripColor] : STRIP_UNLIT;
+  const stripTint = stripLit ? STRIP_TINTS[data.stripColor] : STRIP_UNLIT;
 
   return (
     <group>
@@ -128,18 +150,18 @@ export function ButtonDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
         </Text>
       </group>
 
-      {/* Release strip on the right — lit only while held, with its colour
+      {/* Release strip on the right — lit only once a press counts as a hold, with its colour
           letter so colour is never the only signal. */}
       <group position={[STRIP_X, 0, 0.03]}>
         <mesh>
           <boxGeometry args={[0.05, 0.34, 0.02]} />
           <meshStandardMaterial
             color={stripTint}
-            emissive={data.held ? stripTint : '#000000'}
-            emissiveIntensity={data.held ? 0.6 : 0}
+            emissive={stripLit ? stripTint : '#000000'}
+            emissiveIntensity={stripLit ? 0.6 : 0}
           />
         </mesh>
-        {data.held ? (
+        {stripLit ? (
           <Text
             font="/fonts/jetbrains-mono-700.ttf"
             fontSize={0.04}

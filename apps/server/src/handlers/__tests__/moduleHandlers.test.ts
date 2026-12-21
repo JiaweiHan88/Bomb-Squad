@@ -9,10 +9,12 @@ import type {
   StrikeCount,
   BombContext,
   WireColor,
+  TimerState,
+  ButtonState,
 } from '@bomb-squad/shared';
 import { solveWires } from '@bomb-squad/shared';
 import { registerSessionHandlers } from '../sessionHandlers.js';
-import { registerModuleHandlers } from '../moduleHandlers.js';
+import { registerModuleHandlers, actionInstant, MAX_CLIENT_LAG_MS } from '../moduleHandlers.js';
 import { bombKey, sessionKey, timerKey } from '../../state/keys.js';
 import {
   startTestSocketServer,
@@ -100,6 +102,37 @@ function simonBomb(strikes: StrikeCount = 0): BombState {
     solved: false,
   };
 }
+
+/**
+ * One the-button module whose answer is HOLD (yellow → rule 5) with a blue
+ * strip, so it solves only when held ≥ HOLD_THRESHOLD_MS and released while
+ * the countdown shows a 4.
+ */
+function buttonBomb(): BombState {
+  const data: ButtonState = {
+    color: 'yellow',
+    label: 'Press',
+    stripColor: 'blue',
+    held: false,
+    heldSince: null,
+    ctx: CTX_FIXED,
+  };
+  return { context: CTX_FIXED, modules: [{ moduleId: 'the-button', status: 'armed', data }], strikes: 0, solved: false };
+}
+
+describe('actionInstant — clamped client timing claim', () => {
+  it('honours a claim within the lag window', () => {
+    expect(actionInstant(9_800, 10_000)).toBe(9_800);
+    expect(actionInstant(10_000 - MAX_CLIENT_LAG_MS, 10_000)).toBe(10_000 - MAX_CLIENT_LAG_MS);
+  });
+  it('clamps a claim further back than the window, or in the future', () => {
+    expect(actionInstant(2_000, 10_000)).toBe(10_000 - MAX_CLIENT_LAG_MS);
+    expect(actionInstant(99_999, 10_000)).toBe(10_000);
+  });
+  it('falls back to the arrival time for a missing / non-numeric claim', () => {
+    for (const bad of [undefined, null, '9000', NaN, Infinity]) expect(actionInstant(bad, 10_000)).toBe(10_000);
+  });
+});
 
 describe('MODULE_INTERACT handler (Story 4.7)', () => {
   let server: TestSocketServer;
@@ -377,6 +410,67 @@ describe('MODULE_INTERACT handler (Story 4.7)', () => {
     expect(error.recoverable).toBe(true);
     await new Promise((r) => setTimeout(r, 80));
     expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  describe('The Button — server-stamped timing', () => {
+    /** Server instant at which the live countdown shows `remaining` ms. */
+    async function instantShowing(sessionId: string, remaining: number): Promise<number> {
+      const t = (await store.getJSON<TimerState>(timerKey(sessionId, 'A')))!;
+      return t.startedAt + (t.remainingAtStart - remaining) / t.speedMultiplier;
+    }
+
+    async function interact(action: object): Promise<ModuleUpdate> {
+      const update = nextEvent<ModuleUpdate>(maya, 'MODULE_UPDATE');
+      maya.emit('MODULE_INTERACT', { teamId: 'A', moduleIndex: 0, action });
+      return update;
+    }
+
+    it('a hold released while the timer shows the strip digit solves; client digits are ignored', async () => {
+      const { sessionId } = await activeRound(buttonBomb());
+      // "1:04" (64.5 s left) contains the blue strip's 4.
+      const releaseAt = await instantShowing(sessionId, 64_500);
+      scheduler.setNow(releaseAt - 1_000);
+      const down = await interact({ type: 'PRESS', at: 0 }); // absurd claim → clamped
+      expect((down.state.data as ButtonState).held).toBe(true);
+      expect((down.state.data as ButtonState).heldSince).toBe(releaseAt - 1_000 - MAX_CLIENT_LAG_MS);
+      scheduler.setNow(releaseAt);
+      const up = await interact({ type: 'RELEASE', at: releaseAt, timerDigits: [9, 9, 9] });
+      expect(up.state.status).toBe('solved');
+    });
+
+    it('a client faking the strip digit is struck: the server reads the timer itself', async () => {
+      const { sessionId } = await activeRound(buttonBomb());
+      // "1:02" — no 4 on the display.
+      const releaseAt = await instantShowing(sessionId, 62_500);
+      scheduler.setNow(releaseAt - 1_000);
+      await interact({ type: 'PRESS', at: releaseAt - 1_000 });
+      scheduler.setNow(releaseAt);
+      const strike = nextEvent<StrikePayload>(maya, 'STRIKE');
+      const up = await interact({ type: 'RELEASE', at: releaseAt, timerDigits: [4] });
+      expect(up.state.status).toBe('armed'); // struck, rolled up
+      expect((await strike).strikes).toBe(1);
+    });
+
+    it('back-dating a release to when a 4 was showing is clamped and struck', async () => {
+      const { sessionId } = await activeRound(buttonBomb());
+      const fourShowing = await instantShowing(sessionId, 64_500); // "1:04"
+      const arrival = await instantShowing(sessionId, 62_500); // "1:02", 2 s later
+      scheduler.setNow(fourShowing - 1_000);
+      await interact({ type: 'PRESS', at: fourShowing - 1_000 });
+      scheduler.setNow(arrival);
+      const up = await interact({ type: 'RELEASE', at: fourShowing, timerDigits: [4] });
+      expect(up.state.status).toBe('armed'); // clamped to arrival − 400 ms → "1:02" → strike
+    });
+
+    it('tapping a hold-answer button strikes, even on the strip digit', async () => {
+      const { sessionId } = await activeRound(buttonBomb());
+      const releaseAt = await instantShowing(sessionId, 64_500);
+      scheduler.setNow(releaseAt - 100);
+      await interact({ type: 'PRESS', at: releaseAt - 100 });
+      scheduler.setNow(releaseAt);
+      const up = await interact({ type: 'RELEASE', at: releaseAt, timerDigits: [] });
+      expect(up.state.status).toBe('armed'); // struck: 100 ms is a tap
+    });
   });
 
   it('a never-joined socket → NOT_IN_SESSION', async () => {

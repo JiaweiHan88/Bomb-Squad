@@ -83,7 +83,7 @@ module-specific strike/recovery surface.
 | Module | Tier | Spec | Strike/recovery surface asserted |
 | --- | --- | --- | --- |
 | wires | Easy | `wires.spec.ts` | wrong cut strikes |
-| the-button | Easy | `the-button.spec.ts` | hold released on the wrong timer digit strikes (frozen-clock control) |
+| the-button | Easy | `the-button.spec.ts` | tap vs hold by press length; hold released on the wrong timer digit strikes (frozen-clock control) |
 | passwords | Easy | `passwords.spec.ts` | wrong SUBMIT strikes, columns untouched |
 | keypads | Medium | `keypads.spec.ts` | wrong press strikes, progress retained |
 | whos-on-first | Medium | `whos-on-first.spec.ts` | wrong button strikes in place; three stages solve |

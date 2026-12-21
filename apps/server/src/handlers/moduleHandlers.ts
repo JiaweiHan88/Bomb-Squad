@@ -1,8 +1,10 @@
 import type { BombState, SessionState, TeamId, TimerState } from '@bomb-squad/shared';
+import { timerDisplayDigits } from '@bomb-squad/shared';
 import type { RedisStore } from '../state/redis.js';
 import { bombKey, sessionKey, timerKey } from '../state/keys.js';
 import { bombReducer } from '../reducers/bombReducer.js';
 import { escalateOnStrike } from '../timer/escalateOnStrike.js';
+import { remainingMs } from '../timer/timerCore.js';
 import { onBombDefused, onThirdStrike } from '../round/resolveRound.js';
 import {
   bombAudience,
@@ -46,6 +48,22 @@ export function parseModuleInteractPayload(payload: unknown): ModuleInteractPars
     return { ok: false, message: 'action must be an object' };
   }
   return { ok: true, teamId: teamId as TeamId, moduleIndex: moduleIndex as number, action };
+}
+
+/**
+ * How far back a client may date its own action. A client stamps `at` with its
+ * estimate of the server clock at the instant of the click; network lag means
+ * the action ARRIVES later than that. Honouring the claim keeps a release the
+ * player timed on a displayed digit fair; clamping it to [now - this, now]
+ * means a lying client can shift its timing by at most this much, never into
+ * the future and never by whole seconds.
+ */
+export const MAX_CLIENT_LAG_MS = 400;
+
+/** The server-authoritative instant of an action: the client's claim, clamped (see MAX_CLIENT_LAG_MS). */
+export function actionInstant(claimed: unknown, now: number): number {
+  if (typeof claimed !== 'number' || !Number.isFinite(claimed)) return now;
+  return Math.min(now, Math.max(now - MAX_CLIENT_LAG_MS, claimed));
 }
 
 /**
@@ -178,7 +196,17 @@ export function registerModuleHandlers(io: SessionIOServer, deps: SessionHandler
         // any client-sent `strikeCount` (a spoofed value would be a cheat — e.g.
         // Simon Says' translation row is chosen by the strike count). `strikes`
         // is 0|1|2 here — the handler already rejected `strikes >= 3` above.
-        const enrichedAction = { ...(action as object), strikeCount: bomb.strikes };
+        //
+        // Time is stamped the same way (module-agnostic; The Button uses it):
+        //  - `at` — the action's instant on the server clock (the client's claim,
+        //    clamped by actionInstant), so press length is measured server-side;
+        //  - `timerDigits` — the digits the countdown showed at `at`, computed
+        //    from the live TimerState, overriding whatever the client sent.
+        const now = deps.timer.now();
+        const at = actionInstant((action as { at?: unknown }).at, now);
+        const liveTimerAtAction = await deps.redis.getJSON<TimerState>(timerKey(sessionId, teamId));
+        const timerDigits = liveTimerAtAction ? timerDisplayDigits(remainingMs(liveTimerAtAction, at)) : [];
+        const enrichedAction = { ...(action as object), strikeCount: bomb.strikes, at, timerDigits };
         const next = bombReducer(bomb, {
           type: 'MODULE_ACTION',
           moduleIndex,
@@ -206,8 +234,7 @@ export function registerModuleHandlers(io: SessionIOServer, deps: SessionHandler
         });
 
         // Couple bomb-level transitions to the round machinery. One server `now`
-        // for the whole resolution so timer math is consistent.
-        const now = deps.timer.now();
+        // (read before reducing) for the whole resolution so timer math is consistent.
         const resolveDeps = {
           redis: deps.redis,
           io,

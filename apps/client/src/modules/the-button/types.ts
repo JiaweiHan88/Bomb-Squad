@@ -9,6 +9,7 @@ export {
   BUTTON_LABELS,
   STRIP_COLORS,
   BUTTON_COLOR_LABELS,
+  HOLD_THRESHOLD_MS,
   isButtonAction,
   type ButtonColor,
   type ButtonLabel,

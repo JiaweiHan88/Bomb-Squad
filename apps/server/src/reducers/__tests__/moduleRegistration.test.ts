@@ -147,7 +147,7 @@ describe('open/closed module registration (AC2)', () => {
     expect(MODULE_REDUCERS[BUTTON_MODULE_ID]).toBeDefined();
     // yellow → hold (rule 5), strip blue → release on a 4. Explicit data so the
     // decision is deterministic without seed-searching.
-    const data: ButtonState = { color: 'yellow', label: 'Press', stripColor: 'blue', held: false, ctx: CTX };
+    const data: ButtonState = { color: 'yellow', label: 'Press', stripColor: 'blue', held: false, heldSince: null, ctx: CTX };
     const buttonBomb: BombState = {
       context: CTX,
       modules: [{ moduleId: BUTTON_MODULE_ID, status: 'armed', data }],
@@ -158,7 +158,7 @@ describe('open/closed module registration (AC2)', () => {
     const held = bombReducer(buttonBomb, {
       type: 'MODULE_ACTION',
       moduleIndex: 0,
-      payload: { type: 'PRESS' },
+      payload: { type: 'PRESS', at: 1_000 },
     });
     expect((held.modules[0].data as ButtonState).held).toBe(true);
     expect(held.modules[0].status).toBe('armed');
@@ -166,7 +166,7 @@ describe('open/closed module registration (AC2)', () => {
     const solved = bombReducer(held, {
       type: 'MODULE_ACTION',
       moduleIndex: 0,
-      payload: { type: 'RELEASE', timerDigits: [1, 4, 3] },
+      payload: { type: 'RELEASE', at: 2_000, timerDigits: [1, 4, 3] }, // held 1 s
     });
     expect(solved.modules[0].status).toBe('solved');
     expect(solved.strikes).toBe(0);
@@ -174,7 +174,7 @@ describe('open/closed module registration (AC2)', () => {
     const struck = bombReducer(held, {
       type: 'MODULE_ACTION',
       moduleIndex: 0,
-      payload: { type: 'RELEASE', timerDigits: [1, 2, 3] },
+      payload: { type: 'RELEASE', at: 2_000, timerDigits: [1, 2, 3] },
     });
     expect(struck.modules[0].status).toBe('armed'); // transient 'struck' rolled up
     expect(struck.strikes).toBe(1);
