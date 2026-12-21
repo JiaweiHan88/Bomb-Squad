@@ -234,19 +234,17 @@ A single coloured button with a label. Evaluate rules in order; apply the first 
 
 Four symbols on a 2×2 grid. Exactly one column in the reference table contains all four symbols. Press the buttons in the order their symbols appear top-to-bottom in that column.
 
-**Symbol columns** (6 columns, 7 symbols each — visual glyphs, see manual p.7 for authoritative reference):
+**Symbol columns** (6 columns, 7 symbols each). The symbols are this game's own line drawings, defined once as SVG path data in `packages/shared/src/modules/keypads/symbols.ts` and drawn from that data by both the manual and the bomb (no font). The names below are the symbol ids; the manual shows only the drawings. The column structure (which cells share a symbol across columns) follows the classic layout, so the printed original manual cannot be used for this module.
 
 | Position | Col 1 | Col 2 | Col 3 | Col 4 | Col 5 | Col 6 |
 |---|---|---|---|---|---|---|
-| 1 | Ϙ | Ӭ | © | б | Ψ | б |
-| 2 | Ѧ | Ϙ | Ѽ | ¶ | ټ | Ӭ |
-| 3 | λ | Ͽ | Ҩ | Ѣ | Ѣ | ҂ |
-| 4 | Ϟ | Ҩ | Җ | Ѭ | Ͼ | æ |
-| 5 | Ѭ | ☆ | Ԇ | Җ | ¶ | Ψ |
-| 6 | ϗ | ϗ | λ | ¿ | Ѯ | Ҋ |
-| 7 | Ͽ | ¿ | ☆ | ټ | ★ | Ω |
-
-> Implementation note: symbols are custom glyphs. The table above uses closest Unicode approximations. Authoritative visual reference is the manual PDF, page 7.
+| 1 | magnifier | comb | target | key | anchor | key |
+| 2 | crown | magnifier | horseshoe | flag | eye | comb |
+| 3 | twig | moon | spiral | window | window | chevrons |
+| 4 | stairs | spiral | chain | ladder | box-dot | house |
+| 5 | ladder | sun | wave | chain | flag | anchor |
+| 6 | hook | hook | twig | return | hourglass | split-triangle |
+| 7 | moon | return | sun | eye | diamond | cup |
 
 ---
 

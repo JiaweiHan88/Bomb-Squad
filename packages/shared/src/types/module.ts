@@ -66,6 +66,31 @@ export interface ManualMaze {
   walls: readonly string[];
 }
 
+/**
+ * A drawn symbol for the manual (Keypads): plain SVG path data on a
+ * `viewBox` × `viewBox` square, y down. `strokes` are lines of `strokeWidth`
+ * with round caps/joins; `fills` are solid shapes. `label` is the accessible
+ * name (screen readers, tooltips) — not printed on the page.
+ */
+export interface ManualSymbol {
+  label: string;
+  strokes: readonly string[];
+  fills: readonly string[];
+}
+
+/**
+ * A table whose cells are drawn symbols (Story 6.1 + classic-alignment pass):
+ * the Keypads reference columns. Modules author data, never markup — the
+ * shared PageRenderer draws each symbol as an inline SVG.
+ */
+export interface ManualSymbolGrid {
+  headers: string[];
+  /** `rows[r][c]` — the symbol at row r of column c. */
+  rows: ManualSymbol[][];
+  viewBox: number;
+  strokeWidth: number;
+}
+
 export interface ManualSection {
   heading?: string;
   /** Plain text content or a structured description for rendering. */
@@ -75,6 +100,8 @@ export interface ManualSection {
   maze?: ManualMaze;
   /** Additive (Story 6.4): a grid of structured mazes (the 9-up mazes page). */
   mazes?: ManualMaze[];
+  /** Additive: a table of drawn symbols (the Keypads reference columns). */
+  symbolGrid?: ManualSymbolGrid;
 }
 
 /** Structured manual content. NOT raw HTML or untyped JSX. */

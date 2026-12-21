@@ -16,6 +16,8 @@ export type {
   ManualTable,
   Cell,
   ManualMaze,
+  ManualSymbol,
+  ManualSymbolGrid,
   ManualSection,
   ManualPage,
   ModuleState,

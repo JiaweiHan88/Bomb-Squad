@@ -7,7 +7,6 @@ import {
   SYMBOLS_PER_COLUMN,
   KEYPAD_SYMBOLS,
   KEYPAD_COLUMNS,
-  KEYPAD_SYMBOL_GLYPHS,
   isKeypadsAction,
   type KeypadsState,
   type KeypadsAction,
@@ -17,6 +16,7 @@ import { generateKeypads } from '../generate.js';
 import { solutionColumn, solutionOrder, countContainingColumns, isNextCorrect } from '../solve.js';
 import { keypadsReducer } from '../reducer.js';
 import { getKeypadsManualPages } from '../manual.js';
+import { KEYPAD_SYMBOL_ART, KEYPAD_SYMBOL_STROKE, KEYPAD_SYMBOL_VIEWBOX } from '../symbols.js';
 
 /** Deep-frozen armed envelope (immutability gate). */
 const armed = (data: KeypadsState): ModuleState<KeypadsState> => {
@@ -62,19 +62,20 @@ describe('KEYPAD_COLUMNS / KEYPAD_SYMBOLS — table integrity (AC1, AC3)', () =>
     for (const col of KEYPAD_COLUMNS) expect(new Set(col).size).toBe(col.length);
   });
 
-  it('KEYPAD_SYMBOLS has no duplicate ids and every id has a glyph + label', () => {
+  it('KEYPAD_SYMBOLS has no duplicate ids and every id has a drawing + label', () => {
     expect(new Set(KEYPAD_SYMBOLS).size).toBe(KEYPAD_SYMBOLS.length);
+    expect(Object.keys(KEYPAD_SYMBOL_ART).sort()).toEqual([...KEYPAD_SYMBOLS].sort()); // no extra art
     for (const id of KEYPAD_SYMBOLS) {
-      const entry = KEYPAD_SYMBOL_GLYPHS[id];
-      expect(entry).toBeDefined();
-      expect(entry.glyph.length).toBeGreaterThan(0);
-      expect(entry.label.length).toBeGreaterThan(0);
+      const art = KEYPAD_SYMBOL_ART[id];
+      expect(art).toBeDefined();
+      expect(art.strokes.length + art.fills.length).toBeGreaterThan(0);
+      expect(art.label.trim().length).toBeGreaterThan(0);
     }
   });
 
   it('symbols recur across columns (the uniqueness crux exists in the data)', () => {
-    // e.g. lambda-italic appears in cols 1 and 3.
-    const cols = KEYPAD_COLUMNS.map((c, i) => (c.includes('lambda-italic') ? i : -1)).filter((i) => i >= 0);
+    // e.g. twig appears in cols 1 and 3.
+    const cols = KEYPAD_COLUMNS.map((c, i) => (c.includes('twig') ? i : -1)).filter((i) => i >= 0);
     expect(cols).toEqual([0, 2]);
   });
 
@@ -83,21 +84,21 @@ describe('KEYPAD_COLUMNS / KEYPAD_SYMBOLS — table integrity (AC1, AC3)', () =>
     // table: each recurring symbol must be ONE id everywhere it appears, or the
     // columns look less ambiguous than the reference page.
     const SHARED: ReadonlyArray<readonly [SymbolId, ReadonlyArray<readonly [number, number]>]> = [
-      ['q-mirror', [[0, 0], [1, 1]]],
-      ['lambda-italic', [[0, 2], [2, 5]]],
-      ['hz-crossed', [[0, 4], [3, 3]]],
-      ['psi-tail', [[0, 5], [1, 5]]],
-      ['paren-dot', [[0, 6], [1, 2]]],
-      ['e-umlaut', [[1, 0], [5, 1]]],
-      ['omega-macron', [[1, 3], [2, 2]]],
-      ['star-hollow', [[1, 4], [2, 6]]],
-      ['question-upside', [[1, 6], [3, 5]]],
-      ['zhe', [[2, 3], [3, 4]]],
-      ['be-cyrillic', [[3, 0], [5, 0]]],
-      ['pilcrow', [[3, 1], [4, 4]]],
-      ['hard-sign', [[3, 2], [4, 2]]],
-      ['dots', [[3, 6], [4, 1]]],
-      ['psi', [[4, 0], [5, 4]]],
+      ['magnifier', [[0, 0], [1, 1]]],
+      ['twig', [[0, 2], [2, 5]]],
+      ['ladder', [[0, 4], [3, 3]]],
+      ['hook', [[0, 5], [1, 5]]],
+      ['moon', [[0, 6], [1, 2]]],
+      ['comb', [[1, 0], [5, 1]]],
+      ['spiral', [[1, 3], [2, 2]]],
+      ['sun', [[1, 4], [2, 6]]],
+      ['return', [[1, 6], [3, 5]]],
+      ['chain', [[2, 3], [3, 4]]],
+      ['key', [[3, 0], [5, 0]]],
+      ['flag', [[3, 1], [4, 4]]],
+      ['window', [[3, 2], [4, 2]]],
+      ['eye', [[3, 6], [4, 1]]],
+      ['anchor', [[4, 0], [5, 4]]],
     ];
     const cells = new Map<SymbolId, [number, number][]>();
     KEYPAD_COLUMNS.forEach((col, c) =>
@@ -107,9 +108,27 @@ describe('KEYPAD_COLUMNS / KEYPAD_SYMBOLS — table integrity (AC1, AC3)', () =>
     expect(cells.size).toBe(KEYPAD_SYMBOLS.length); // no orphan ids
   });
 
-  it('no two symbols render as the same glyph', () => {
-    const glyphs = KEYPAD_SYMBOLS.map((id) => KEYPAD_SYMBOL_GLYPHS[id].glyph);
-    expect(new Set(glyphs).size).toBe(glyphs.length);
+  it('no two symbols share a drawing or a label', () => {
+    const drawings = KEYPAD_SYMBOLS.map((id) => JSON.stringify([KEYPAD_SYMBOL_ART[id].strokes, KEYPAD_SYMBOL_ART[id].fills]));
+    expect(new Set(drawings).size).toBe(drawings.length);
+    const labels = KEYPAD_SYMBOLS.map((id) => KEYPAD_SYMBOL_ART[id].label);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it('every drawing is plain SVG path data that stays inside the viewBox', () => {
+    expect(KEYPAD_SYMBOL_VIEWBOX).toBe(100);
+    expect(KEYPAD_SYMBOL_STROKE).toBeGreaterThan(0);
+    for (const id of KEYPAD_SYMBOLS) {
+      for (const d of [...KEYPAD_SYMBOL_ART[id].strokes, ...KEYPAD_SYMBOL_ART[id].fills]) {
+        // Only absolute commands the renderers all support.
+        expect(d).toMatch(/^M[\d.,\s MLHVACQZ-]*$/);
+        // Every coordinate-like number sits on the square (arc radii/flags are small too).
+        for (const n of d.match(/-?\d+(\.\d+)?/g)!.map(Number)) {
+          expect(n).toBeGreaterThanOrEqual(0);
+          expect(n).toBeLessThanOrEqual(KEYPAD_SYMBOL_VIEWBOX);
+        }
+      }
+    }
   });
 
   it('no two columns share KEY_COUNT or more symbols — the invariant that makes every 4-subset unambiguous (AC1)', () => {
@@ -184,7 +203,7 @@ describe('solve helpers', () => {
 
   it('countContainingColumns returns 0 when no column contains all four', () => {
     // Mix symbols that never co-occur in one column.
-    expect(countContainingColumns(['copyright', 'omega', 'ae', 'star-solid'])).toBe(0);
+    expect(countContainingColumns(['target', 'cup', 'house', 'diamond'])).toBe(0);
   });
 
   it('solutionColumn returns the unique containing column index', () => {
@@ -195,7 +214,7 @@ describe('solve helpers', () => {
   });
 
   it('solutionColumn returns -1 for a non-unique / no-column set', () => {
-    expect(solutionColumn(['copyright', 'omega', 'ae', 'star-solid'])).toBe(-1);
+    expect(solutionColumn(['target', 'cup', 'house', 'diamond'])).toBe(-1);
   });
 
   it('solutionOrder returns grid indices sorted by top-to-bottom column position', () => {
@@ -336,7 +355,7 @@ describe('keypadsReducer — contract obligations (frozen inputs throughout)', (
     // edit. Without the guard every in-bounds press would strike forever
     // (solutionOrder returns [] → order[pressed.length] is undefined) and
     // MODULE_RESET could not cure it.
-    const malformed = armed({ keys: ['copyright', 'omega', 'ae', 'star-solid'], pressed: [] });
+    const malformed = armed({ keys: ['target', 'cup', 'house', 'diamond'], pressed: [] });
     expect(countContainingColumns(malformed.data.keys)).toBe(0);
     for (let keyIndex = 0; keyIndex < KEY_COUNT; keyIndex++) {
       expect(keypadsReducer(malformed, press(keyIndex))).toBe(malformed);
@@ -389,20 +408,24 @@ describe('getKeypadsManualPages — generated from the same table as the solver'
     expect(pages[0].chapterId).toBe(KEYPADS_MODULE_ID);
   });
 
-  it('renders exactly KEYPAD_COLUMNS as glyphs (manual ↔ solver share the constant)', () => {
-    const table = pages[0].sections.find((s) => s.table)?.table;
-    expect(table).toBeDefined();
-    // Exactly six reference-column headers — NO phantom trailing spacer (TD-9).
-    // The symmetric grid opts its last column out of the viewer's right-align
-    // rule via presentation metadata instead of faking a column to absorb it.
-    expect(table!.headers).toEqual(['Col 1', 'Col 2', 'Col 3', 'Col 4', 'Col 5', 'Col 6']);
-    expect(table!.rightAlignLastColumn).toBe(false);
-    for (const row of table!.rows) expect(row).toHaveLength(KEYPAD_COLUMN_COUNT);
-    // Reconstruct the columns from the rendered rows and compare to the source.
+  it('draws exactly KEYPAD_COLUMNS from the shared art (manual ↔ solver ↔ bomb share the data)', () => {
+    const grid = pages[0].sections.find((s) => s.symbolGrid)?.symbolGrid;
+    expect(grid).toBeDefined();
+    expect(pages[0].sections.some((s) => s.table)).toBe(false); // no font-glyph table any more
+    expect(grid!.headers).toEqual(['Col 1', 'Col 2', 'Col 3', 'Col 4', 'Col 5', 'Col 6']);
+    expect(grid!.viewBox).toBe(KEYPAD_SYMBOL_VIEWBOX);
+    expect(grid!.strokeWidth).toBe(KEYPAD_SYMBOL_STROKE);
+    expect(grid!.rows).toHaveLength(SYMBOLS_PER_COLUMN);
+    for (const row of grid!.rows) expect(row).toHaveLength(KEYPAD_COLUMN_COUNT);
+    // Reconstruct the columns from the drawn cells and compare to the source.
     for (let c = 0; c < KEYPAD_COLUMN_COUNT; c++) {
-      const rendered = table!.rows.map((row) => row[c]);
-      const expected = KEYPAD_COLUMNS[c].map((id) => KEYPAD_SYMBOL_GLYPHS[id].glyph);
+      const rendered = grid!.rows.map((row) => row[c]);
+      const expected = KEYPAD_COLUMNS[c].map((id) => {
+        const { label, strokes, fills } = KEYPAD_SYMBOL_ART[id];
+        return { label, strokes, fills };
+      });
       expect(rendered).toEqual(expected);
     }
   });
+
 });
