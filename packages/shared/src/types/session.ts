@@ -108,6 +108,13 @@ export interface SessionState {
   teams: Partial<Record<TeamId, TeamState>>;
   roundNumber: number;
   /**
+   * Which game this lobby is on, starting at 1. Advanced by `SESSION_RESTART`,
+   * which also resets `roundNumber` — so per-game uniqueness (bomb seeds, the
+   * archive row) must go through `gameScopeId`, never `sessionId` alone. Absent
+   * means 1 (snapshots from before restarts existed).
+   */
+  gameNumber?: number;
+  /**
    * Pause freeze (Story 8.7, FR13). ORTHOGONAL to `status` — a pause freezes ON
    * TOP of `active`/`between-rounds`, it is NOT a status value, so the session
    * remembers (and resumes into) the exact phase it paused from. `null` = running.

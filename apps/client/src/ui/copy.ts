@@ -145,6 +145,10 @@ export const FINAL_COMPLETE = 'Session complete';
 export const FINAL_WINNER_BADGE = 'Winner';
 export const FINAL_DEFUSED_LABEL = 'Defused';
 export const FINAL_FAILED_LABEL = 'Detonated';
+// Facilitator restart: back to the lobby with the same people, teams and setup.
+export const NEW_GAME = 'New game';
+export const NEW_GAME_HINT = 'Everyone returns to the lobby. Teams and settings are kept; scores reset.';
+export const NEW_GAME_WAITING = 'Waiting for the facilitator to start a new game.';
 
 // Sequential round orchestration (Story 8.11, Model B) — one team plays per round
 // while the other rests/spectates. The between-rounds scoreboard surfaces who is

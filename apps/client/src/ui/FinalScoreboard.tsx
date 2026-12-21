@@ -1,7 +1,11 @@
-import type { RoundOutcome, TeamId } from '@bomb-squad/shared';
+import { useEffect, useState } from 'react';
+import type { ErrorPayload, RoundOutcome, TeamId } from '@bomb-squad/shared';
 import { buildFinalScoreboard } from '@bomb-squad/shared';
 import { useGameStore } from '../store/gameStore.js';
+import { getSocket } from '../net/socket.js';
 import { formatTimerDisplay } from '../scenes/timerLcd.js';
+import ConfirmButton from './ConfirmButton.js';
+import { selectIsFacilitator } from './selectors.js';
 import {
   FINAL_EYEBROW,
   FINAL_HEADING,
@@ -11,6 +15,9 @@ import {
   FINAL_WINNER_BADGE,
   FINAL_DEFUSED_LABEL,
   FINAL_FAILED_LABEL,
+  NEW_GAME,
+  NEW_GAME_HINT,
+  NEW_GAME_WAITING,
   SCOREBOARD_TOTAL,
   SCOREBOARD_ROUND_LABEL,
   TEAM_A,
@@ -18,6 +25,14 @@ import {
 } from './copy.js';
 
 const TEAM_LABELS: Record<TeamId, string> = { A: TEAM_A, B: TEAM_B };
+
+/** SESSION_RESTART rejections this surface owns. */
+const RESTART_ERROR_CODES: ReadonlySet<string> = new Set([
+  'NOT_IN_SESSION',
+  'NOT_FACILITATOR',
+  'SESSION_NOT_ENDED',
+  'SESSION_RESTART_FAILED',
+]);
 
 function isFailure(outcome: RoundOutcome): boolean {
   return outcome === 'exploded' || outcome === 'time-expired';
@@ -31,10 +46,33 @@ function isFailure(outcome: RoundOutcome): boolean {
  *
  * Derived from the SHARED `buildFinalScoreboard(session)` so the client winner can
  * never drift from the server's archived winner. Plain DOM (HUD overlay, no R3F).
+ *
+ * The Facilitator can start a new game from here (SESSION_RESTART); the server's
+ * SESSION_STATE broadcast then moves everyone back to the lobby.
  */
 export default function FinalScoreboard() {
   const session = useGameStore((s) => s.session);
+  const selfId = useGameStore((s) => s.myPlayerId);
+  const [restartError, setRestartError] = useState<string | null>(null);
+
+  // SESSION_RESTART has no ack — rejections arrive as typed ERRORs.
+  useEffect(() => {
+    const socket = getSocket();
+    const onError = (payload: ErrorPayload) => {
+      if (RESTART_ERROR_CODES.has(payload.code)) setRestartError(payload.message);
+    };
+    socket.on('ERROR', onError);
+    return () => {
+      socket.off('ERROR', onError);
+    };
+  }, []);
+
   if (session === null) return null;
+
+  const restart = () => {
+    setRestartError(null);
+    getSocket().emit('SESSION_RESTART');
+  };
 
   const final = buildFinalScoreboard(session);
 
@@ -112,6 +150,23 @@ export default function FinalScoreboard() {
             </section>
           );
         })}
+      </div>
+
+      <div className="mt-8 flex flex-col items-center gap-3">
+        {restartError !== null && (
+          <p role="alert" className="text-sm text-led-red">
+            {restartError}
+          </p>
+        )}
+        {selectIsFacilitator(session, selfId) ? (
+          <>
+            {/* Two-step: this takes the results off everyone's screen. */}
+            <ConfirmButton label={NEW_GAME} onConfirm={restart} />
+            <p className="text-sm text-ink-muted">{NEW_GAME_HINT}</p>
+          </>
+        ) : (
+          <p className="text-sm text-ink-muted">{NEW_GAME_WAITING}</p>
+        )}
       </div>
     </div>
   );

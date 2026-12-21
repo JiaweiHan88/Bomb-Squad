@@ -31,10 +31,13 @@ export async function initializeRoundBombs(
   roundNumber: number,
   config: RoundConfig,
   teamIds: readonly TeamId[],
+  /** Seed-chain id (`gameScopeId`). Differs from `sessionId`, which keys storage,
+   * from the second game in a session onwards. */
+  seedId: string = sessionId,
 ): Promise<Record<TeamId, BombState>> {
   // Generate ALL teams before the first write — a generation failure must reject
   // without having persisted any team's bomb (no partial round state).
-  const bombs = generateRoundBombs(sessionId, roundNumber, config, teamIds);
+  const bombs = generateRoundBombs(seedId, roundNumber, config, teamIds);
   for (const teamId of teamIds) {
     await store.setJSON(bombKey(sessionId, teamId), bombs[teamId]);
   }

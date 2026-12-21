@@ -14,7 +14,7 @@ import type {
   ScoreboardPayload,
   ExpertManualPositionPayload,
 } from '@bomb-squad/shared';
-import { buildFinalScoreboard } from '@bomb-squad/shared';
+import { buildFinalScoreboard, gameScopeId } from '@bomb-squad/shared';
 import {
   CHAPTER_IDS,
   allocateExpertChapters,
@@ -24,7 +24,7 @@ import {
 } from '@bomb-squad/shared';
 import type { RedisStore } from '../state/redis.js';
 import type { PostgresArchive } from '../persistence/index.js';
-import { sessionKey, joinCodeKey, roundKey, timerKey, bombKey, manualPositionKey } from '../state/keys.js';
+import { sessionKey, joinCodeKey, roundKey, timerKey, bombKey, manualPositionKey, lifelinesKey } from '../state/keys.js';
 import { startSegment } from '../timer/timerCore.js';
 import type { TimerScheduler } from '../timer/timerScheduler.js';
 import { generateJoinCode } from '../session/joinCode.js';
@@ -45,6 +45,7 @@ import { cancelPreparation } from '../session/cancelPreparation.js';
 import { startRound, hasPopulatedTeam } from '../session/startRound.js';
 import { retryRound } from '../session/retryRound.js';
 import { endSession } from '../session/endSession.js';
+import { restartSession } from '../session/restartSession.js';
 import type { SessionArchiveRecord } from '../persistence/index.js';
 import { buildScoreboard } from '../round/buildScoreboard.js';
 import { isRelayComplete, pairIndexFor } from '../session/relayComplete.js';
@@ -780,6 +781,18 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
     }
   };
 
+  const schedulePendingRemoval = (sessionId: string, playerId: string): void => {
+    const key = `${sessionId}:${playerId}`;
+    if (pendingRemovals.has(key)) return;
+    const timer = setTimeout(() => {
+      pendingRemovals.delete(key);
+      void removeLobbyPlayer(io, deps, sessionId, playerId);
+    }, graceMs);
+    // Don't let a pending grace timer keep the process alive (clean shutdown/tests).
+    if (typeof timer.unref === 'function') timer.unref();
+    pendingRemovals.set(key, timer);
+  };
+
   // Identity resolution middleware (Story 2.7): resolve a presented reattach
   // token into socket.data.playerId BEFORE any handler or the connection event
   // runs. Optional identity, NEVER access control — a bad/absent/expired token
@@ -1331,7 +1344,9 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
         // Build the authoritative final scoreboard + the archive record (pure).
         const finalScoreboard = buildFinalScoreboard(state);
         const record: SessionArchiveRecord = {
-          sessionId: state.sessionId,
+          // Per-GAME id: the archive's primary key ignores duplicates, so a second
+          // game under the bare sessionId would silently never be saved.
+          sessionId: gameScopeId(state),
           joinCode: state.joinCode,
           config: state.config,
           roundCount: state.roundNumber,
@@ -1390,6 +1405,94 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
         socket.emit('ERROR', {
           code: 'SESSION_END_FAILED',
           message: 'Could not end the session. Try again.',
+          recoverable: true,
+        });
+      }
+    });
+
+    // Facilitator starts a NEW GAME after the final scoreboard: ended → lobby with
+    // the same people, teams and config, so nobody has to re-share a join code. The
+    // finished game is already archived (SESSION_END), so there is nothing to save.
+    // No ack: success is the SESSION_STATE broadcast.
+    socket.on('SESSION_RESTART', async () => {
+      const sessionId = socket.data.sessionId;
+      if (sessionId === undefined) {
+        socket.emit('ERROR', { code: 'NOT_IN_SESSION', message: "You're not in a session.", recoverable: true });
+        return;
+      }
+
+      try {
+        const state = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
+        if (state === null) {
+          socket.emit('ERROR', { code: 'NOT_IN_SESSION', message: "You're not in a session.", recoverable: true });
+          return;
+        }
+
+        // Authority gate FIRST (a non-facilitator probe learns nothing).
+        if (!isSessionFacilitator(state, socket.data.playerId)) {
+          socket.emit('ERROR', {
+            code: 'NOT_FACILITATOR',
+            message: 'Only the facilitator starts a new game.',
+            recoverable: true,
+          });
+          return;
+        }
+
+        // Compare-and-set, so a double emit can never advance gameNumber twice.
+        const { result: next } = await deps.redis.updateJSON<SessionState, SessionState | null>(
+          sessionKey(sessionId),
+          (current) => {
+            const restarted = current === null ? null : restartSession(current);
+            return restarted === null || restarted === current
+              ? { commit: false, result: null }
+              : { commit: true, value: restarted, result: restarted };
+          },
+        );
+        if (next === null) {
+          socket.emit('ERROR', {
+            code: 'SESSION_NOT_ENDED',
+            message: 'End the current game before starting a new one.',
+            recoverable: true,
+          });
+          return;
+        }
+
+        // Drop last game's bomb-stream rooms. ROUND_START only ever JOINS team rooms
+        // (teams used to be fixed after round 1), so without this a player who
+        // switches teams in the reopened lobby keeps receiving their old team's
+        // private events.
+        const roundRooms = [teamRoom(sessionId, 'A'), teamRoom(sessionId, 'B'), loungeRoom(sessionId)];
+        io.in(roundRooms).socketsLeave(roundRooms);
+
+        io.to(sessionRoom(sessionId)).emit('SESSION_STATE', next);
+        deps.log.info({ sessionId, gameNumber: next.gameNumber }, 'session restarted for a new game');
+
+        // Lifeline tokens are earned per game. Best-effort: the restart is already
+        // committed, so a failure here must not be reported as a failed restart.
+        try {
+          await afterSessionCeremony(sessionId, async () => {
+            await deps.redis.del(lifelinesKey(sessionId));
+            io.to(sessionRoom(sessionId)).emit('LIFELINE_TOKENS', { count: 0 });
+          });
+        } catch (lifelineErr) {
+          deps.log.error({ lifelineErr, sessionId }, 'lifeline token reset failed on restart');
+        }
+
+        // Anyone who left mid-game is still on the roster (seats are only freed in
+        // the lobby, and their disconnect already fired). Give them the normal lobby
+        // grace to come back, else they would hold a rotation slot nobody can play.
+        const connected = new Set<string | undefined>();
+        for (const other of io.sockets.sockets.values()) {
+          if (other.data.sessionId === sessionId) connected.add(other.data.playerId);
+        }
+        for (const playerId of Object.keys(next.players)) {
+          if (!connected.has(playerId)) schedulePendingRemoval(sessionId, playerId);
+        }
+      } catch (err) {
+        deps.log.error({ err, socketId: socket.id }, 'SESSION_RESTART failed');
+        socket.emit('ERROR', {
+          code: 'SESSION_RESTART_FAILED',
+          message: 'Could not start a new game. Try again.',
           recoverable: true,
         });
       }
@@ -1665,7 +1768,7 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
                 .map((p) => p.playerId);
               // AC-3: solo/zero Experts → no restriction (full access).
               if (experts.length < 2) continue;
-              const templateSeed = deriveTemplateSeed(sessionId, pairIndex);
+              const templateSeed = deriveTemplateSeed(gameScopeId(result.state), pairIndex);
               const seed = deriveTeamSeed(templateSeed, `${teamId}:expert-chapters`);
               const teamMap = allocateExpertChapters(experts, CHAPTER_IDS, makeSeededRng(seed));
               for (const [playerId, chapterIds] of Object.entries(teamMap)) {
@@ -1701,6 +1804,7 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
           pairIndex,
           result.state.config,
           teamIds,
+          gameScopeId(result.state),
         );
 
         // Persist session + round. The writes are not atomic; accepted (same
@@ -2295,19 +2399,10 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
           return;
         }
       }
-      const key = `${sessionId}:${playerId}`;
       // Lobby grace-window seat removal (Story 2.7) — scheduled regardless of phase
       // but `removeLobbyPlayer` no-ops unless the live session is in the lobby, so
       // it is harmless mid-round (a reconnect cancels it via cancelPendingRemoval).
-      if (!pendingRemovals.has(key)) {
-        const timer = setTimeout(() => {
-          pendingRemovals.delete(key);
-          void removeLobbyPlayer(io, deps, sessionId, playerId);
-        }, graceMs);
-        // Don't let a pending grace timer keep the process alive (clean shutdown/tests).
-        if (typeof timer.unref === 'function') timer.unref();
-        pendingRemovals.set(key, timer);
-      }
+      schedulePendingRemoval(sessionId, playerId);
       // Story 8.7 (FR13): a mid-round (active) participant disconnect ALSO auto-
       // pauses the round immediately (the lobby removal above no-ops there).
       void autoPauseOnDisconnect(io, deps, sessionId, playerId);

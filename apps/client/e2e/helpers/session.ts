@@ -192,6 +192,7 @@ export const openPreparation = (page: Page) => confirmTwoStep(page, 'Open prepar
 export const startTheRound = (page: Page) => confirmTwoStep(page, 'Start the round');
 export const startNextRound = (page: Page) => confirmTwoStep(page, 'Start next round');
 export const endSession = (page: Page) => confirmTwoStep(page, /End session/);
+export const startNewGame = (page: Page) => confirmTwoStep(page, 'New game');
 
 /** The between-rounds scoreboard surface is showing. */
 export async function expectBetweenRounds(page: Page): Promise<void> {

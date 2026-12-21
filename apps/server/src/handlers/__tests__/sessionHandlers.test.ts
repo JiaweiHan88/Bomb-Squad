@@ -3643,6 +3643,160 @@ describe('SESSION_END handler (Story 8.10)', () => {
   });
 });
 
+describe('SESSION_RESTART handler (new game in the same lobby)', () => {
+  let server: TestSocketServer;
+  let store: MemoryRedisStore;
+  let archive: SpyArchive;
+  let facilitator: TestClientSocket;
+  let maya: TestClientSocket;
+  let sessionId: string;
+  let facId: string;
+  let mayaId: string;
+
+  const load = (): SessionState => JSON.parse(store.data.get(sessionKey(sessionId))!) as SessionState;
+
+  /** Emit from the facilitator and wait for the broadcast (or error) it produces. */
+  async function act(event: 'PREPARATION_OPEN' | 'ROUND_START' | 'SESSION_END' | 'SESSION_RESTART') {
+    const stateP = nextEvent<SessionState>(facilitator, 'SESSION_STATE');
+    facilitator.emit(event);
+    return stateP;
+  }
+
+  /** Put the live session at the end of a complete relay, ready for SESSION_END. */
+  async function completeRelay(): Promise<void> {
+    const live = load();
+    await store.setJSON(sessionKey(sessionId), {
+      ...live,
+      status: 'between-rounds',
+      roundNumber: 2,
+      teams: {
+        A: {
+          ...live.teams.A!,
+          currentDefuserIndex: 2,
+          cumulativeTimeMs: 2000,
+          roundTimesMs: [1000, 1000],
+          roundOutcomes: ['defused', 'defused'],
+        },
+      },
+    });
+  }
+
+  beforeEach(async () => {
+    store = createMemoryRedisStore();
+    archive = createSpyArchive();
+    server = await startTestSocketServer((io) =>
+      registerSessionHandlers(io, {
+        redis: store,
+        log: noopLog,
+        timer: createTestScheduler({ redis: store, io, log: noopLog }),
+        archive,
+        disconnectGraceMs: 40,
+      }),
+    );
+    facilitator = await server.connectClient();
+    maya = await server.connectClient();
+
+    const ack = await createSession(facilitator);
+    sessionId = ack.sessionId;
+    const joined = nextEvent<SessionState>(maya, 'SESSION_STATE');
+    maya.emit('SESSION_JOIN', { joinCode: ack.joinCode, displayName: 'Maya', role: 'defuser' });
+    const roster = await joined;
+    facId = roster.facilitatorPlayerId!;
+    mayaId = Object.keys(roster.players).find((id) => id !== facId)!;
+    for (const playerId of [mayaId, facId]) {
+      const assigned = nextEvent<SessionState>(maya, 'SESSION_STATE');
+      facilitator.emit('TEAM_ASSIGN', { playerId, teamId: 'A', role: 'defuser' });
+      await assigned;
+    }
+  });
+
+  afterEach(async () => {
+    await server.close();
+  });
+
+  it('returns everyone to the same lobby with teams kept and scores cleared', async () => {
+    const { joinCode } = load();
+    await completeRelay();
+    const mayaEnded = nextEvent<SessionState>(maya, 'SESSION_STATE');
+    facilitator.emit('SESSION_END');
+    expect((await mayaEnded).status).toBe('ended');
+
+    const mayaP = nextEvent<SessionState>(maya, 'SESSION_STATE');
+    facilitator.emit('SESSION_RESTART');
+    const next = await mayaP;
+    expect(next).toMatchObject({ status: 'lobby', joinCode, roundNumber: 0, gameNumber: 2 });
+    expect(next.teams.A).toMatchObject({ relayOrder: [mayaId, facId], cumulativeTimeMs: 0, roundTimesMs: [] });
+    expect(load()).toEqual(next);
+  });
+
+  it('the second game gets different bombs and its own archive record', async () => {
+    await act('PREPARATION_OPEN');
+    await act('ROUND_START');
+    const firstBomb = store.data.get(bombKey(sessionId, 'A'));
+    await completeRelay();
+    await act('SESSION_END');
+
+    await act('SESSION_RESTART');
+    await act('PREPARATION_OPEN');
+    const started = await act('ROUND_START');
+    expect(started.roundNumber).toBe(1); // same round number as the first bomb
+    expect(store.data.get(bombKey(sessionId, 'A'))).not.toBe(firstBomb);
+    await completeRelay();
+    await act('SESSION_END');
+
+    // Distinct ids: the archive ignores a duplicate primary key.
+    expect(archive.archived.map((r) => r.sessionId)).toEqual([sessionId, `${sessionId}#2`]);
+  });
+
+  it('is refused SESSION_NOT_ENDED before the game is over, and for a repeat emit', async () => {
+    const early = nextEvent<ErrorPayload>(facilitator, 'ERROR');
+    facilitator.emit('SESSION_RESTART');
+    expect((await early).code).toBe('SESSION_NOT_ENDED');
+
+    await completeRelay();
+    await act('SESSION_END');
+    const repeat = nextEvent<ErrorPayload>(facilitator, 'ERROR');
+    facilitator.emit('SESSION_RESTART');
+    facilitator.emit('SESSION_RESTART');
+    expect((await repeat).code).toBe('SESSION_NOT_ENDED');
+    expect(load().gameNumber).toBe(2);
+  });
+
+  it("takes sockets out of last game's team rooms, so a team switch cannot leak events", async () => {
+    await act('PREPARATION_OPEN');
+    await act('ROUND_START');
+    const room = teamRoom(sessionId, 'A');
+    expect(server.io.sockets.adapter.rooms.get(room)?.size).toBe(2);
+    await completeRelay();
+    await act('SESSION_END');
+    await act('SESSION_RESTART');
+    expect(server.io.sockets.adapter.rooms.get(room)).toBeUndefined();
+  });
+
+  it('clears lifeline tokens in the store and on every client', async () => {
+    await store.setJSON(lifelinesKey(sessionId), { [mayaId]: 2 });
+    await completeRelay();
+    await act('SESSION_END');
+    const tokensP = nextEvent<{ count: number }>(maya, 'LIFELINE_TOKENS');
+    facilitator.emit('SESSION_RESTART');
+    expect((await tokensP).count).toBe(0);
+    expect(store.data.has(lifelinesKey(sessionId))).toBe(false);
+  });
+
+  it('frees the seat of a player who left before the restart; connected players stay', async () => {
+    await completeRelay();
+    await act('SESSION_END');
+    maya.disconnect();
+    await new Promise((r) => setTimeout(r, 120)); // past the grace: no-op while 'ended'
+    expect(load().players[mayaId]).toBeDefined();
+
+    await act('SESSION_RESTART');
+    const pruned = await nextEvent<SessionState>(facilitator, 'SESSION_STATE');
+    expect(Object.keys(pruned.players)).toEqual([facId]);
+    expect(pruned.teams.A!.relayOrder).toEqual([facId]);
+  });
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 9.1 — Asymmetric Expert Roles: ROUND_START chapter allocation + delivery.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -4077,7 +4231,7 @@ describe('facilitator authority re-key: flag not role (Story 9.5, AC-1/AC-5)', (
     });
   }
 
-  // The 10 facilitator-only gates + a VALID payload so the payload-parse step
+  // The 11 facilitator-only gates + a VALID payload so the payload-parse step
   // (which precedes the authority gate for TEAM_ASSIGN/ROUND_CONFIGURE/
   // PLAYER_REMOVE) never masks the NOT_FACILITATOR we are probing for.
   function gates(joinerId: string): { event: string; payload?: unknown }[] {
@@ -4092,6 +4246,7 @@ describe('facilitator authority re-key: flag not role (Story 9.5, AC-1/AC-5)', (
       { event: 'FACILITATOR_RESUME' },
       { event: 'PLAYER_REMOVE', payload: { playerId: joinerId } },
       { event: 'SESSION_END' },
+      { event: 'SESSION_RESTART' },
     ];
   }
 

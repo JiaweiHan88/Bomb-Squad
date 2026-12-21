@@ -18,6 +18,9 @@ function assertNonNegativeInteger(value: number, name: string): void {
  * two numeric fields (teamSeed, moduleIndex) collide whenever their digits line up
  * — e.g. `(12, 34)` and `(1, 234)` both hash "1234". ':' cannot appear in any field
  * (sessionId/teamId are alphanumeric, the rest are integers).
+ *
+ * `sessionId` here is the per-GAME id from `gameScopeId` — a restarted session
+ * reuses its round numbers, so the bare session id would repeat the same bombs.
  */
 export function deriveTemplateSeed(sessionId: string, roundNumber: number): number {
   assertNonNegativeInteger(roundNumber, 'roundNumber');

@@ -57,6 +57,11 @@ export interface ClientToServerEvents {
    * scoreboard. Only valid from `'between-rounds'` once `isRelayComplete`. No ack:
    * success is the SESSION_STATE broadcast (status `'ended'`), failure a typed ERROR. */
   SESSION_END: () => void;
+  /** Facilitator-only. Starts a NEW GAME in the same session: `'ended'` → `'lobby'`,
+   * keeping the join code, roster, teams and round config while clearing scores.
+   * Only valid from `'ended'`. No ack: success is the SESSION_STATE broadcast
+   * (status `'lobby'`), failure a typed ERROR. */
+  SESSION_RESTART: () => void;
   MODULE_INTERACT: (payload: ModuleInteractPayload) => void;
   MANUAL_NAVIGATE: (payload: ManualPositionPayload) => void;
   FACILITATOR_PAUSE: () => void;

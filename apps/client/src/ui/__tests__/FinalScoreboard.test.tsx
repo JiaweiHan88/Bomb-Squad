@@ -1,9 +1,16 @@
-import { render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMockSocket, type MockSocket } from '../../test/mockSocket.js';
 import { makePlayer, makeSession, makeTeam } from '../../test/fixtures.js';
 import { useGameStore } from '../../store/gameStore.js';
+
+vi.mock('../../net/socket.js', () => ({ getSocket: vi.fn(), createSocket: vi.fn() }));
+import { getSocket } from '../../net/socket.js';
 import FinalScoreboard from '../FinalScoreboard.js';
-import { FINAL_WINNER, FINAL_DRAW, FINAL_COMPLETE } from '../copy.js';
+import { FINAL_WINNER, FINAL_DRAW, FINAL_COMPLETE, NEW_GAME, NEW_GAME_WAITING } from '../copy.js';
+
+let mock: MockSocket;
 
 /** An ended session. A finished faster than B; B detonated its 2nd round. */
 function seedEnded(overrides?: { tie?: boolean; singleTeam?: boolean }) {
@@ -43,6 +50,8 @@ function seedEnded(overrides?: { tie?: boolean; singleTeam?: boolean }) {
 }
 
 beforeEach(() => {
+  mock = createMockSocket();
+  vi.mocked(getSocket).mockReturnValue(mock.socket);
   useGameStore.setState({ session: null, myPlayerId: null, scoreboard: null });
 });
 
@@ -78,5 +87,33 @@ describe('FinalScoreboard (Story 8.10)', () => {
     render(<FinalScoreboard />);
     expect(screen.getByTestId('final-headline')).toHaveTextContent(FINAL_COMPLETE);
     expect(screen.queryByTestId('final-winner-A')).not.toBeInTheDocument();
+  });
+});
+
+describe('FinalScoreboard — new game', () => {
+  it('the facilitator restarts with a two-step confirm', async () => {
+    seedEnded();
+    render(<FinalScoreboard />);
+    await userEvent.click(screen.getByRole('button', { name: NEW_GAME }));
+    expect(mock.emit).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /confirm/i }));
+    expect(mock.emit).toHaveBeenCalledWith('SESSION_RESTART');
+  });
+
+  it('a player sees a waiting line instead of the button', () => {
+    seedEnded();
+    useGameStore.setState({ myPlayerId: 'p1' });
+    render(<FinalScoreboard />);
+    expect(screen.queryByRole('button', { name: NEW_GAME })).not.toBeInTheDocument();
+    expect(screen.getByText(NEW_GAME_WAITING)).toBeInTheDocument();
+  });
+
+  it('surfaces a server refusal as an alert', () => {
+    seedEnded();
+    render(<FinalScoreboard />);
+    act(() => {
+      mock.fire('ERROR', { code: 'SESSION_RESTART_FAILED', message: 'Could not start a new game. Try again.', recoverable: true });
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not start a new game');
   });
 });
