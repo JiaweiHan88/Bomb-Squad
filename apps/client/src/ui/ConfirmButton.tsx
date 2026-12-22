@@ -12,7 +12,12 @@ interface ConfirmButtonProps {
   /** Fired only on the second, explicit confirm click. */
   onConfirm: () => void;
   disabled?: boolean;
+  /** Compact sizing for dense rows (e.g. the lobby roster). */
+  compact?: boolean;
 }
+
+/** Shrinks the shared Button padding/text for in-row use. */
+const COMPACT = 'px-3! py-1! text-sm!';
 
 /**
  * Canonical destructive-action pattern (AC2): every irreversible action takes
@@ -39,7 +44,9 @@ export default function ConfirmButton({
   cancelLabel = CANCEL,
   onConfirm,
   disabled,
+  compact = false,
 }: ConfirmButtonProps) {
+  const size = compact ? COMPACT : undefined;
   const [confirming, setConfirming] = useState(false);
   const restingRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -61,6 +68,7 @@ export default function ConfirmButton({
       <Button
         ref={restingRef}
         variant="secondary"
+        className={size}
         disabled={disabled}
         onClick={() => {
           firedRef.current = false;
@@ -82,12 +90,13 @@ export default function ConfirmButton({
         if (!e.currentTarget.contains(e.relatedTarget)) setConfirming(false);
       }}
     >
-      <Button variant="secondary" disabled={disabled} onClick={() => setConfirming(false)}>
+      <Button variant="secondary" className={size} disabled={disabled} onClick={() => setConfirming(false)}>
         {cancelLabel}
       </Button>
       <Button
         ref={confirmRef}
         variant="danger"
+        className={size}
         disabled={disabled}
         onClick={() => {
           if (firedRef.current) return;

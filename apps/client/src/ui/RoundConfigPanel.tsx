@@ -143,13 +143,13 @@ export default function RoundConfigPanel() {
 
   return (
     <section
-      className="w-full max-w-sm rounded-lg bg-surface-raised p-8"
+      className="w-full max-w-sm shrink-0 rounded-lg bg-surface-raised p-6 lg:w-[22rem]"
       aria-label={ROUND_CONFIG_TITLE}
     >
-      <h2 className="mb-6 font-display text-lg font-semibold">{ROUND_CONFIG_TITLE}</h2>
+      <h2 className="mb-5 font-display text-lg font-semibold">{ROUND_CONFIG_TITLE}</h2>
 
       {/* Difficulty tier — segmented control */}
-      <div className="mb-7">
+      <div className="mb-5">
         <p className="mb-3 text-sm font-semibold">{DIFFICULTY_LABEL}</p>
         <div className="grid grid-cols-3 gap-1.5 rounded-md border border-ink-muted/30 bg-surface p-1.5" role="group" aria-label={DIFFICULTY_LABEL}>
           {TIERS.map((tier) => {
@@ -175,7 +175,7 @@ export default function RoundConfigPanel() {
       </div>
 
       {/* Timer slider */}
-      <div className="mb-7">
+      <div className="mb-5">
         <p className="mb-3 flex items-center justify-between text-sm font-semibold">
           {TIMER_LABEL}
           <span className="font-mono font-medium text-ink-muted" data-testid="timer-value">
@@ -195,7 +195,7 @@ export default function RoundConfigPanel() {
       </div>
 
       {/* Module count stepper */}
-      <div className="mb-7">
+      <div className="mb-5">
         <p className="mb-3 text-sm font-semibold">{MODULE_COUNT_LABEL}</p>
         <div className="flex w-max items-center overflow-hidden rounded-md border border-ink-muted/30">
           <button
@@ -227,7 +227,7 @@ export default function RoundConfigPanel() {
       </div>
 
       {/* Strike speed-up slider */}
-      <div className="mb-7">
+      <div className="mb-5">
         <p className="mb-3 flex items-center justify-between text-sm font-semibold">
           {STRIKE_SPEEDUP_LABEL}
           <span className="font-mono font-medium text-ink-muted" data-testid="strike-speedup-value">
@@ -247,7 +247,7 @@ export default function RoundConfigPanel() {
       </div>
 
       {/* Modifier toggles */}
-      <div className="mb-7 flex flex-col gap-4">
+      <div className="mb-5 flex flex-col gap-4">
         <ModifierToggle
           label={MODIFIER_ASYMMETRIC}
           sub={MODIFIER_ASYMMETRIC_SUB}

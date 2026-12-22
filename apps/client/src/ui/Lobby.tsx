@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ErrorPayload, PlayerInfo, PlayerRole, TeamId } from '@bomb-squad/shared';
 import { undersizedTeams, unreadyPlayers, lobbyDefuserId, isSessionFacilitator } from '@bomb-squad/shared';
 import { useGameStore } from '../store/gameStore.js';
@@ -11,6 +11,7 @@ import LobbyMicCheck from './LobbyMicCheck.js';
 import { isVoiceEnabled } from '../voice/voiceEnabled.js';
 import RoundConfigPanel from './RoundConfigPanel.js';
 import { buildShareLink } from './shareLink.js';
+import CopyLinkButton from './CopyLinkButton.js';
 import {
   OPEN_PREPARATION,
   PREP_NEEDS_TEAM,
@@ -19,8 +20,6 @@ import {
   LOBBY_ROTATION_HINT,
   BRING_THEM_IN,
   SHARE_SUB,
-  COPY_LINK,
-  COPIED,
   TEAM_ROSTER,
   YOU_TAG,
   HOST_TAG,
@@ -107,8 +106,10 @@ function sortRoster(
 }
 
 /**
- * Lobby (operator world): roster (name + team + role + "You") and the share
- * panel — join code, shareable link, "Bring them in" copy affordance. Renders
+ * Lobby (operator world): roster (name + team + role + "You"), the facilitator's
+ * round setup, and a bottom action bar (Ready, Open preparation). The join code
+ * sits in the app header (SessionCodeChip); alone, the roster shows the
+ * "Bring them in" invite in its place. Renders
  * purely from the last SESSION_STATE snapshot in gameStore; every join and
  * assignment re-broadcasts it, so the roster updates in real time for free.
  *
@@ -134,17 +135,7 @@ export default function Lobby() {
   // haven't joined); voice-only, never game-authoritative.
   const activeSpeakers = useVoiceStore((s) => s.activeSpeakers);
   // Presentation state only — never Zustand (2.1 rule).
-  const [copied, setCopied] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
-  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Clear the "Copied" flip-back timer on unmount so we never setState after unmount.
-  useEffect(
-    () => () => {
-      if (resetTimer.current !== null) clearTimeout(resetTimer.current);
-    },
-    [],
-  );
 
   // Server rejections (TEAM_ASSIGN has no ack): surface the typed ERROR's
   // human-readable message inline. Landing's listener is unmounted by now —
@@ -228,257 +219,259 @@ export default function Lobby() {
     getSocket().emit('PREPARATION_OPEN');
   };
 
-  const copyLink = async () => {
-    try {
-      // Clipboard API requires a secure context (localhost + the Caddy HTTPS
-      // deployment both qualify); the catch keeps odd contexts from throwing.
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      if (resetTimer.current !== null) clearTimeout(resetTimer.current);
-      resetTimer.current = setTimeout(() => setCopied(false), 1600);
-    } catch {
-      // Copy unavailable — the code and link stay visible for manual selection.
-    }
-  };
-
+  // Layout (playtest 2026-12-22): the join code lives in the app header, and the
+  // Ready / Open preparation actions sit in a bar pinned to the bottom of the
+  // viewport, so neither depends on how far a long roster or round setup has
+  // scrolled. Roster comes first in the DOM (first when stacked on narrow
+  // screens); on wide screens row-reverse puts round setup on the left.
   return (
-    <div className="flex flex-1 flex-wrap items-start justify-center gap-6 p-8">
-      {/* Facilitator round-setup (Story 8.1) — self-gated; renders null for
-          non-facilitators and once a round is running. */}
-      <RoundConfigPanel />
-      <section className="w-full max-w-xl rounded-lg bg-surface-raised p-8">
-        <h2 className="mb-4 font-display text-lg font-semibold">{TEAM_ROSTER}</h2>
-        {isFacilitator && roster.length > 1 && (
-          <p className="mb-3 text-sm text-ink-muted">{LOBBY_ROTATION_HINT}</p>
-        )}
-        {assignError !== null && (
-          <p role="alert" className="mb-3 text-sm text-led-red">
-            {assignError}
-          </p>
-        )}
-        {self !== undefined && (
-          // The viewer's ONE ready control (Story 2.5), lifted out of the roster
-          // row: a full-size button with a sentence beside it, so it reads as an
-          // action and not as one more tag. Label + aria-pressed derive from the
-          // snapshot (server truth, no optimistic flip).
-          <div
-            data-testid="self-ready"
-            className={`mb-4 flex items-center justify-between gap-4 rounded-md border-2 px-4 py-3 ${
-              self.isReady ? 'border-brass/60' : 'border-bakelite'
-            }`}
-          >
-            <p className="text-sm text-ink-primary">
-              {self.isReady ? READY_SELF_DONE : READY_SELF_PROMPT}
+    <div className="flex flex-1 flex-col">
+      <div className="flex flex-1 flex-col items-center gap-6 p-8 lg:flex-row-reverse lg:items-start lg:justify-center">
+        <section className="w-full min-w-0 max-w-2xl rounded-lg bg-surface-raised p-6 lg:flex-1">
+          <div className="mb-4 flex min-h-10 items-center justify-between gap-4">
+            <h2 className="font-display text-lg font-semibold">
+              {TEAM_ROSTER}
+              {roster.length > 1 && (
+                <span className="ml-2 font-mono text-sm font-medium text-ink-muted">{roster.length}</span>
+              )}
+            </h2>
+            {/* Mic check (Story 2.5): a gesture-driven join into the shared lobby
+                voice room. Non-blocking — a voice failure never gates the lobby.
+                Hidden while the viewer is alone: a solo player has no one to check
+                against (review decision 2026-06-15). */}
+            {isVoiceEnabled() && roster.length > 1 && <LobbyMicCheck />}
+          </div>
+          {isFacilitator && roster.length > 1 && (
+            <p className="mb-3 text-sm text-ink-muted">{LOBBY_ROTATION_HINT}</p>
+          )}
+          {assignError !== null && (
+            <p role="alert" className="mb-3 text-sm text-led-red">
+              {assignError}
             </p>
-            <Button
-              variant={self.isReady ? 'secondary' : 'primary'}
-              aria-pressed={self.isReady}
-              onClick={() => toggleReady(self.isReady)}
-            >
-              {self.isReady ? UNDO_READY : MARK_READY}
-            </Button>
-          </div>
-        )}
-        {roster.length <= 1 ? (
-          // Empty state (AC 3): the viewer is alone. Show the message in place of
-          // a lonely one-row roster; the share panel stays so they can invite the
-          // team. Count the roster (not "players minus me") — a solo facilitator
-          // and a solo joiner both see it. (EXPERIENCE.md §Empty states.) `<= 1`
-          // (not `=== 1`) so an unexpected empty-players snapshot can't fall
-          // through to a blank roster `<ul>` with no message.
-          <p className="rounded-md bg-surface px-4 py-6 text-center text-sm text-ink-muted">
-            {WAITING_FOR_TEAM}
-          </p>
-        ) : (
-        <ul className="flex flex-col gap-3" data-testid="roster">
-          {roster.map((player) => {
-            // Story 9.5: the host is the FLAG-holder (role may now be a play role).
-            const isFacilitatorRow = isSessionFacilitator(session, player.playerId);
-            // The <select>/chip assign role must be an ASSIGNABLE role; a still-
-            // 'facilitator' host row defaults to 'defuser' so opting in emits a
-            // valid TEAM_ASSIGN (the server whitelist rejects 'facilitator').
-            const rowAssignRole: PlayerRole = ASSIGNABLE_ROLES.includes(player.role)
-              ? player.role
-              : 'defuser';
-            return (
-            <li
-              key={player.playerId}
-              className="flex items-center justify-between gap-4 rounded-md bg-surface px-4 py-3"
-            >
-              <span className="flex items-center gap-2.5 font-semibold">
-                {/* Speaker dot (AC 2): green when this player is transmitting in
-                    the mic check, gray otherwise. Name is ALWAYS shown beside it
-                    (colorblind floor — never icon-only). Green is the lobby's only
-                    sanctioned LED use ("audible"); under reduced motion it's a
-                    solid green with no pulse (motion-safe gates the pulse). */}
-                {(() => {
-                  const isSpeaking = activeSpeakers.includes(player.playerId);
-                  return (
-                    <span
-                      aria-label={`${player.displayName} ${isSpeaking ? SPEAKING : MIC_QUIET}`}
-                      className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                        isSpeaking ? 'bg-speaker-active motion-safe:animate-pulse' : 'bg-ink-muted/40'
-                      }`}
-                    />
-                  );
-                })()}
-                {player.displayName}
-                {player.playerId === selfId && (
-                  // speaker-self cool blue is reserved for "this is you" — identity,
-                  // exactly its sanctioned use (DESIGN.md color reservations).
-                  <span className="font-mono text-xs font-medium uppercase tracking-widest text-speaker-self">
-                    {YOU_TAG}
-                  </span>
-                )}
-                {/* Story 9.5: "Host" chip keyed on the facilitator FLAG (not role) —
-                    a teamed facilitator's role reads Defuser/Expert, so this keeps
-                    the session owner identifiable. Sits with the name (it says
-                    who, not what) to keep the control side of the row short. */}
-                {isFacilitatorRow && (
-                  <span className="whitespace-nowrap rounded-full border border-brass px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-widest text-brass">
-                    {HOST_TAG}
-                  </span>
-                )}
-              </span>
-              <span className="flex shrink-0 items-center gap-2">
-                {!isFacilitator && (!isFacilitatorRow || player.teamId !== undefined) && (
-                  // Team badge for non-facilitator views — the facilitator's A/B
-                  // chips already show the team, so a badge there only doubled the
-                  // row. Neutral ink only (LED colors are reserved semantics).
-                  // Hidden for the still-teamless facilitator (on no team yet).
-                  <span className="whitespace-nowrap rounded-full border border-ink-muted px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-widest text-ink-muted">
-                    {player.teamId !== undefined ? TEAM_LABELS[player.teamId] : UNASSIGNED}
-                  </span>
-                )}
-                {isFacilitator ? (
-                  // Story 9.5: the facilitator manages every row INCLUDING their own —
-                  // team chips + role select on the host's row let them opt in and
-                  // re-role themselves like any player. Remove is hidden on the host's
-                  // own row (the server refuses removing the facilitator anyway, DD4).
-                  <>
-                    <span
-                      className="flex gap-1"
-                      role="group"
-                      aria-label={`Assign ${player.displayName} to a team`}
-                    >
-                      {TEAM_IDS.map((teamId) => (
-                        <button
-                          key={teamId}
-                          type="button"
-                          aria-pressed={player.teamId === teamId}
-                          onClick={() => addToTeam(player, teamId, rowAssignRole)}
-                          className={`h-7 w-7 cursor-pointer rounded-md border-2 text-xs font-semibold transition-colors ${
-                            player.teamId === teamId
-                              ? 'border-brass text-ink-primary'
-                              : 'border-ink-muted text-ink-muted hover:text-ink-primary'
-                          }`}
-                        >
-                          {teamId}
-                        </button>
-                      ))}
-                    </span>
-                    {/* Role changes need a team on the wire (TeamAssignPayload.teamId
-                        is required) — mockup 6 likewise has no role select in the
-                        unassigned pool, so it stays disabled until a team is set.
-                        Value is sanitised to an ASSIGNABLE role so the still-'facilitator'
-                        host row never renders an out-of-list <select> value. */}
-                    <select
-                      value={rowAssignRole}
-                      disabled={player.teamId === undefined}
-                      aria-label={`Role for ${player.displayName}`}
-                      onChange={(event) => {
-                        if (player.teamId !== undefined) {
-                          assign(player.playerId, player.teamId, event.target.value as PlayerRole);
-                        }
-                      }}
-                      className="cursor-pointer rounded-md border border-ink-muted bg-surface px-2 py-1 text-sm text-ink-primary disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {ASSIGNABLE_ROLES.map((role) => (
-                        <option key={role} value={role}>
-                          {ROLE_LABELS[role]}
-                        </option>
-                      ))}
-                    </select>
-                    {/* Remove (Story 2.7): two-step confirm; server re-validates
-                        facilitator authority + rejects self-removal. Hidden on the
-                        host's own row (Story 9.5 DD4). */}
-                    {!isFacilitatorRow && (
-                      <span aria-label={`Remove ${player.displayName}`}>
-                        <ConfirmButton
-                          label={REMOVE_PLAYER}
-                          confirmLabel={REMOVE_CONFIRM}
-                          onConfirm={() => remove(player.playerId)}
-                        />
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  <span className="whitespace-nowrap font-mono text-xs uppercase tracking-widest text-ink-muted">
-                    {ROLE_LABELS[player.role]}
-                  </span>
-                )}
-                {/* Ready status (AC 1) on EVERY row, the viewer's included — a
-                    read-only pill, never a control (the toggle lives in the
-                    self-ready strip above). Both states render so "not ready"
-                    is visible, not just the absence of a tag. Neutral ink and
-                    brass, never LED green/red (those are reserved). */}
-                <span
-                  data-testid={`ready-${player.playerId}`}
-                  className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[10px] uppercase tracking-widest ${
-                    player.isReady
-                      ? 'border border-brass text-ink-primary'
-                      : 'border border-dashed border-ink-muted/60 text-ink-muted'
-                  }`}
-                >
-                  {player.isReady ? `✓ ${READY_INDICATOR}` : NOT_READY_INDICATOR}
-                </span>
-              </span>
-            </li>
-            );
-          })}
-        </ul>
-        )}
-      </section>
-
-      <section className="w-full max-w-md rounded-lg bg-surface-raised p-8">
-        <h2 className="mb-1 font-display text-lg font-semibold">{BRING_THEM_IN}</h2>
-        <p className="mb-6 text-sm text-ink-muted">{SHARE_SUB}</p>
-
-        <p className="mb-6 text-center font-mono text-2xl tracking-[0.3em]" data-testid="join-code">
-          {session.joinCode}
-        </p>
-
-        <div className="flex items-center gap-3">
-          <span className="min-w-0 flex-1 truncate rounded-md border-2 border-ink-muted px-3 py-2.5 font-mono text-sm text-ink-muted">
-            {link}
-          </span>
-          <Button onClick={() => void copyLink()}>{copied ? COPIED : COPY_LINK}</Button>
-        </div>
-
-        {/* Mic check (Story 2.5): a gesture-driven join into the shared lobby
-            voice room. Non-blocking — a voice failure never gates the lobby.
-            Hidden while the viewer is alone (`roster.length <= 1`): a solo player
-            has no one to check against and would see no dot, so the affordance
-            only appears once a second player arrives (review decision 2026-06-15). */}
-        {isVoiceEnabled() && roster.length > 1 && <LobbyMicCheck />}
-
-        {isFacilitator && (
-          // Two-step confirm: opening prep moves every player off the lobby —
-          // major phase change, same affordance grammar as other commits.
-          <div className="mt-6 flex flex-col items-end gap-2">
-            {!canOpenPrep && (
-              <p data-testid="prep-hint" className="text-sm text-ink-muted">
-                {prepHint}
+          )}
+          {roster.length <= 1 ? (
+            // Empty state (AC 3): the viewer is alone. Show the message in place of
+            // a lonely one-row roster; the share panel stays so they can invite the
+            // team. Count the roster (not "players minus me") — a solo facilitator
+            // and a solo joiner both see it. (EXPERIENCE.md §Empty states.) `<= 1`
+            // (not `=== 1`) so an unexpected empty-players snapshot can't fall
+            // through to a blank roster `<ul>` with no message.
+            // Alone in the lobby, the invite IS the next step: show it big here
+            // (the header carries the same code for later).
+            <div className="rounded-md bg-surface px-6 py-8 text-center">
+              <p className="font-display text-lg font-semibold">{BRING_THEM_IN}</p>
+              <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{SHARE_SUB}</p>
+              <p className="my-6 font-mono text-3xl tracking-[0.3em]" data-testid="empty-join-code">
+                {session.joinCode}
               </p>
-            )}
-            <ConfirmButton
-              label={OPEN_PREPARATION}
-              onConfirm={openPreparation}
-              disabled={!canOpenPrep}
-            />
-          </div>
-        )}
-      </section>
+              <div className="mx-auto flex max-w-md items-center gap-3">
+                <span className="min-w-0 flex-1 truncate rounded-md border-2 border-ink-muted px-3 py-2.5 text-left font-mono text-sm text-ink-muted">
+                  {link}
+                </span>
+                <CopyLinkButton link={link} />
+              </div>
+              <p className="mt-6 text-sm text-ink-muted">{WAITING_FOR_TEAM}</p>
+            </div>
+          ) : (
+          <ul className="flex flex-col gap-2" data-testid="roster">
+            {roster.map((player) => {
+              // Story 9.5: the host is the FLAG-holder (role may now be a play role).
+              const isFacilitatorRow = isSessionFacilitator(session, player.playerId);
+              // The <select>/chip assign role must be an ASSIGNABLE role; a still-
+              // 'facilitator' host row defaults to 'defuser' so opting in emits a
+              // valid TEAM_ASSIGN (the server whitelist rejects 'facilitator').
+              const rowAssignRole: PlayerRole = ASSIGNABLE_ROLES.includes(player.role)
+                ? player.role
+                : 'defuser';
+              return (
+              <li
+                key={player.playerId}
+                className="flex items-center justify-between gap-4 rounded-md bg-surface px-4 py-2.5"
+              >
+                <span className="flex items-center gap-2.5 font-semibold">
+                  {/* Speaker dot (AC 2): green when this player is transmitting in
+                      the mic check, gray otherwise. Name is ALWAYS shown beside it
+                      (colorblind floor — never icon-only). Green is the lobby's only
+                      sanctioned LED use ("audible"); under reduced motion it's a
+                      solid green with no pulse (motion-safe gates the pulse). */}
+                  {(() => {
+                    const isSpeaking = activeSpeakers.includes(player.playerId);
+                    return (
+                      <span
+                        aria-label={`${player.displayName} ${isSpeaking ? SPEAKING : MIC_QUIET}`}
+                        className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                          isSpeaking ? 'bg-speaker-active motion-safe:animate-pulse' : 'bg-ink-muted/40'
+                        }`}
+                      />
+                    );
+                  })()}
+                  {player.displayName}
+                  {player.playerId === selfId && (
+                    // speaker-self cool blue is reserved for "this is you" — identity,
+                    // exactly its sanctioned use (DESIGN.md color reservations).
+                    <span className="font-mono text-xs font-medium uppercase tracking-widest text-speaker-self">
+                      {YOU_TAG}
+                    </span>
+                  )}
+                  {/* Story 9.5: "Host" chip keyed on the facilitator FLAG (not role) —
+                      a teamed facilitator's role reads Defuser/Expert, so this keeps
+                      the session owner identifiable. Sits with the name (it says
+                      who, not what) to keep the control side of the row short. */}
+                  {isFacilitatorRow && (
+                    <span className="whitespace-nowrap rounded-full border border-brass px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-widest text-brass">
+                      {HOST_TAG}
+                    </span>
+                  )}
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  {!isFacilitator && (!isFacilitatorRow || player.teamId !== undefined) && (
+                    // Team badge for non-facilitator views — the facilitator's A/B
+                    // chips already show the team, so a badge there only doubled the
+                    // row. Neutral ink only (LED colors are reserved semantics).
+                    // Hidden for the still-teamless facilitator (on no team yet).
+                    <span className="whitespace-nowrap rounded-full border border-ink-muted px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-widest text-ink-muted">
+                      {player.teamId !== undefined ? TEAM_LABELS[player.teamId] : UNASSIGNED}
+                    </span>
+                  )}
+                  {isFacilitator ? (
+                    // Story 9.5: the facilitator manages every row INCLUDING their own —
+                    // team chips + role select on the host's row let them opt in and
+                    // re-role themselves like any player. Remove is hidden on the host's
+                    // own row (the server refuses removing the facilitator anyway, DD4).
+                    <>
+                      <span
+                        className="flex gap-1"
+                        role="group"
+                        aria-label={`Assign ${player.displayName} to a team`}
+                      >
+                        {TEAM_IDS.map((teamId) => (
+                          <button
+                            key={teamId}
+                            type="button"
+                            aria-pressed={player.teamId === teamId}
+                            onClick={() => addToTeam(player, teamId, rowAssignRole)}
+                            className={`h-7 w-7 cursor-pointer rounded-md border-2 text-xs font-semibold transition-colors ${
+                              player.teamId === teamId
+                                ? 'border-brass text-ink-primary'
+                                : 'border-ink-muted text-ink-muted hover:text-ink-primary'
+                            }`}
+                          >
+                            {teamId}
+                          </button>
+                        ))}
+                      </span>
+                      {/* Role changes need a team on the wire (TeamAssignPayload.teamId
+                          is required) — mockup 6 likewise has no role select in the
+                          unassigned pool, so it stays disabled until a team is set.
+                          Value is sanitised to an ASSIGNABLE role so the still-'facilitator'
+                          host row never renders an out-of-list <select> value. */}
+                      <select
+                        value={rowAssignRole}
+                        disabled={player.teamId === undefined}
+                        aria-label={`Role for ${player.displayName}`}
+                        onChange={(event) => {
+                          if (player.teamId !== undefined) {
+                            assign(player.playerId, player.teamId, event.target.value as PlayerRole);
+                          }
+                        }}
+                        className="cursor-pointer rounded-md border border-ink-muted bg-surface px-2 py-1 text-sm text-ink-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {ASSIGNABLE_ROLES.map((role) => (
+                          <option key={role} value={role}>
+                            {ROLE_LABELS[role]}
+                          </option>
+                        ))}
+                      </select>
+                      {/* Remove (Story 2.7): two-step confirm; server re-validates
+                          facilitator authority + rejects self-removal. Hidden on the
+                          host's own row (Story 9.5 DD4). */}
+                      {!isFacilitatorRow && (
+                        <span aria-label={`Remove ${player.displayName}`}>
+                          <ConfirmButton
+                            label={REMOVE_PLAYER}
+                            confirmLabel={REMOVE_CONFIRM}
+                            onConfirm={() => remove(player.playerId)}
+                            compact
+                          />
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="whitespace-nowrap font-mono text-xs uppercase tracking-widest text-ink-muted">
+                      {ROLE_LABELS[player.role]}
+                    </span>
+                  )}
+                  {/* Ready status (AC 1) on EVERY row, the viewer's included — a
+                      read-only pill, never a control (the toggle lives in the
+                      self-ready strip above). Both states render so "not ready"
+                      is visible, not just the absence of a tag. Neutral ink and
+                      brass, never LED green/red (those are reserved). */}
+                  <span
+                    data-testid={`ready-${player.playerId}`}
+                    className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[10px] uppercase tracking-widest ${
+                      player.isReady
+                        ? 'border border-brass text-ink-primary'
+                        : 'border border-dashed border-ink-muted/60 text-ink-muted'
+                    }`}
+                  >
+                    {player.isReady ? `✓ ${READY_INDICATOR}` : NOT_READY_INDICATOR}
+                  </span>
+                </span>
+              </li>
+              );
+            })}
+          </ul>
+          )}
+        </section>
+
+        {/* Facilitator round-setup (Story 8.1) — self-gated; renders null for
+            non-facilitators and once a round is running. */}
+        <RoundConfigPanel />
+      </div>
+
+      {/* Action bar: pinned to the viewport bottom while the lobby scrolls. */}
+      <div
+        data-testid="lobby-action-bar"
+        className="sticky bottom-0 z-10 border-t border-surface-raised bg-surface/95 px-8 py-4 backdrop-blur"
+      >
+        <div className="mx-auto flex max-w-[65.5rem] flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          {self !== undefined ? (
+            // The viewer's ONE ready control (Story 2.5): a full-size button
+            // with a sentence beside it. Label + aria-pressed derive from the
+            // snapshot (server truth, no optimistic flip).
+            <div data-testid="self-ready" className="flex items-center gap-4">
+              <Button
+                variant={self.isReady ? 'secondary' : 'primary'}
+                aria-pressed={self.isReady}
+                onClick={() => toggleReady(self.isReady)}
+              >
+                {self.isReady ? UNDO_READY : MARK_READY}
+              </Button>
+              <p className="text-sm text-ink-primary">
+                {self.isReady ? READY_SELF_DONE : READY_SELF_PROMPT}
+              </p>
+            </div>
+          ) : (
+            <span />
+          )}
+          {isFacilitator && (
+            // Two-step confirm: opening prep moves every player off the lobby —
+            // major phase change, same affordance grammar as other commits.
+            <div className="ml-auto flex items-center gap-4">
+              {!canOpenPrep && (
+                <p data-testid="prep-hint" className="max-w-sm text-right text-sm text-ink-muted">
+                  {prepHint}
+                </p>
+              )}
+              <ConfirmButton
+                label={OPEN_PREPARATION}
+                onConfirm={openPreparation}
+                disabled={!canOpenPrep}
+              />
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

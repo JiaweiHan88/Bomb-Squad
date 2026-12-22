@@ -45,11 +45,11 @@ export default function LobbyMicCheck() {
   }, []);
 
   return (
-    <div className="mt-6 flex flex-col items-start gap-2">
+    <div className="flex flex-col items-end gap-2">
       {status === 'idle' && (
         // connectVoice() MUST be invoked from this click — autoplay + getUserMedia
         // need the user gesture.
-        <Button variant="secondary" onClick={() => void connectVoice()}>
+        <Button variant="secondary" className="px-3! py-1! text-sm!" onClick={() => void connectVoice()}>
           {MIC_CHECK_CTA}
         </Button>
       )}

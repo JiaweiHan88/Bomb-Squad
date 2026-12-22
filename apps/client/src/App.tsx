@@ -26,6 +26,7 @@ import { installDetonationWatch, useDetonationPhase } from './scenes/detonation.
 import { installUiSounds } from './audio/installUiSounds.js';
 import SoundControl from './ui/SoundControl.js';
 import FacilitatorMenu from './ui/FacilitatorMenu.js';
+import SessionCodeChip from './ui/SessionCodeChip.js';
 import { registerE2eStateHook } from './scenes/E2eSceneHook.js';
 
 // e2e state hook (TD-6) — dev builds only; registration, not logic. Canvas-
@@ -143,8 +144,11 @@ export default function App() {
       ) : (
         <AppShell
           header={
-            <div className="flex items-center justify-between">
-              <h1 className="font-display text-lg font-semibold">Bomb Squad</h1>
+            <div className="flex items-center justify-between gap-6">
+              <div className="flex items-center gap-8">
+                <h1 className="font-display text-lg font-semibold">Bomb Squad</h1>
+                <SessionCodeChip />
+              </div>
               <div className="flex items-center gap-4">
                 <FacilitatorMenu />
                 <SoundControl />

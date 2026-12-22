@@ -276,8 +276,8 @@ describe('Lobby — empty state (AC 3)', () => {
 
     expect(screen.getByText('Waiting for your team.')).toBeInTheDocument();
     expect(screen.queryByTestId('roster')).not.toBeInTheDocument();
-    // The share panel stays so they can invite the team.
-    expect(screen.getByTestId('join-code')).toBeInTheDocument();
+    // Alone, the invite (code + link) is shown big in place of the roster.
+    expect(screen.getByTestId('empty-join-code')).toHaveTextContent(session.joinCode);
   });
 
   it('a two-player session renders the roster and not the empty-state message', () => {

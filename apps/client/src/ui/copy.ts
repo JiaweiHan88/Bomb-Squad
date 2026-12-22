@@ -77,6 +77,7 @@ export const BRING_THEM_IN = 'Bring them in';
 export const SHARE_SUB =
   "Share the join code or link. Players land here as they enter — assign roles once everyone's in.";
 export const COPY_LINK = 'Copy link';
+export const JOIN_CODE_LABEL = 'Join code';
 export const COPIED = 'Copied';
 
 // Preparation phase (Story 8.3) — prep has no countdown; the facilitator ends
