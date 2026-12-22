@@ -9,7 +9,8 @@
  *
  * Checked at the smallest supported window (1280 × 720), where it is tightest,
  * in both places the manual appears: preparation and the live round — and in
- * Russian, whose longer chapter titles wrap in the list.
+ * Russian, whose longer chapter titles wrap in the list. The Defuser's bomb
+ * stage follows the same rule in both phases.
  */
 import { test, expect, type Page } from '@playwright/test';
 import { assignTeam, hostSession, joinSession, openPreparation, startTheRound } from '../helpers/session.js';
@@ -64,6 +65,26 @@ async function expectManualFillsWindow(expert: Page): Promise<void> {
   expect(await expert.evaluate(() => window.scrollY)).toBe(0);
 }
 
+/** The Defuser's bomb stage takes the space under the header too: the page never scrolls. */
+async function expectBombFillsWindow(defuser: Page): Promise<void> {
+  await expect(defuser.locator('canvas')).toBeVisible({ timeout: 30_000 });
+  const layout = await defuser.evaluate(() => {
+    const r = document.querySelector('canvas')!.getBoundingClientRect();
+    const header = document.querySelector('header')!.getBoundingClientRect();
+    return {
+      pageHeight: document.scrollingElement!.scrollHeight,
+      windowHeight: window.innerHeight,
+      canvasTop: r.top,
+      canvasBottom: r.bottom,
+      headerBottom: header.bottom,
+    };
+  });
+  expect(layout.pageHeight).toBeLessThanOrEqual(layout.windowHeight);
+  // The bomb sits below the header and ends inside the window.
+  expect(layout.canvasTop).toBeGreaterThanOrEqual(layout.headerBottom - 0.5);
+  expect(layout.canvasBottom).toBeLessThanOrEqual(layout.windowHeight + 0.5);
+}
+
 test('the manual fills the space under the header and only the sheet scrolls', async ({ page, browser }) => {
   test.setTimeout(180_000);
   const joinCode = await hostSession(page);
@@ -83,11 +104,13 @@ test('the manual fills the space under the header and only the sheet scrolls', a
     await openPreparation(page);
     await expect(grace!.getByText(PREP_MANUAL_LINE)).toBeVisible({ timeout: 30_000 });
     await expectManualFillsWindow(grace!);
+    await expectBombFillsWindow(ada!);
 
     // Live round: the same manual, directly under the header.
     await startTheRound(page);
     await expect(grace!.getByText(PREP_MANUAL_LINE)).toHaveCount(0, { timeout: 30_000 });
     await expectManualFillsWindow(grace!);
+    await expectBombFillsWindow(ada!);
 
     // Russian runs longest (several chapter titles wrap in the list): every
     // chapter must still be on screen, and still only the sheet scrolls.

@@ -84,7 +84,7 @@ export default function SandboxHarness() {
 
   return (
     <div className="relative h-screen w-screen">
-      <BombStage>
+      <BombStage fill>
         <Canvas camera={{ position: [0, 0, 1.1], fov: 45 }}>
           <ambientLight intensity={0.7} />
           <directionalLight position={[2, 3, 4]} intensity={1.1} />

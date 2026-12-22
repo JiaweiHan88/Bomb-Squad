@@ -251,7 +251,7 @@ export default function DevShowcaseHarness() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black">
-      <BombStage>
+      <BombStage fill>
         {prep ? <BombScene typesOnly modules={(modules ?? []).map((m) => ({ moduleId: m.moduleId }))} /> : <BombScene />}
       </BombStage>
 

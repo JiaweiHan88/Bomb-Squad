@@ -134,8 +134,10 @@ export default function DevBombHarness() {
   }, []);
 
   return (
-    <BombStage>
-      <BombScene />
-    </BombStage>
+    <div className="h-screen w-screen">
+      <BombStage fill>
+        <BombScene />
+      </BombStage>
+    </div>
   );
 }
