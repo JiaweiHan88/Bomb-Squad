@@ -41,6 +41,13 @@ export interface ManualTable {
    * bunching them all against the left. Overrides `rightAlignLastColumn`.
    */
   evenColumns?: boolean;
+  /**
+   * Presentation (additive): the 0-based columns whose cells are Morse code
+   * written as '.' and '-' characters. The viewer DRAWS those cells as dots and
+   * dashes (hard to tell apart as punctuation in a serif face); the data stays
+   * plain text, so search, tests and screen readers still read the code.
+   */
+  morseColumns?: readonly number[];
 }
 
 /** A grid cell coordinate (x = column, y = row; origin top-left). */
@@ -151,10 +158,83 @@ export interface ManualPortChart {
   entries: ReadonlyArray<{ port: PortType; description: string }>;
 }
 
+/**
+ * Ink of a sketch mark. `ink` / `paper` / `shade` are the page's own line,
+ * background and mid-tone; the colour names are the manual's on-cream tints
+ * (a blue button, a red wire). Resolved to actual colours by the viewer.
+ */
+export type ManualSketchInk =
+  | 'ink'
+  | 'paper'
+  | 'shade'
+  | 'red'
+  | 'blue'
+  | 'yellow'
+  | 'green'
+  | 'white'
+  | 'black';
+
+/** One drawn mark of a sketch: SVG path data, y down. No fill / stroke unless named. */
+export interface ManualSketchShape {
+  d: string;
+  fill?: ManualSketchInk;
+  stroke?: ManualSketchInk;
+  /** Stroke width in sketch units (default 1.6). */
+  width?: number;
+  /** Stroke dash pattern in sketch units (a striped wire, a leader line). */
+  dash?: readonly number[];
+}
+
+/** A short printed label inside a sketch (a button caption, a callout). */
+export interface ManualSketchText {
+  text: string;
+  x: number;
+  y: number;
+  /** Cap height-ish font size in sketch units. */
+  size: number;
+  ink?: ManualSketchInk;
+  anchor?: 'start' | 'middle' | 'end';
+}
+
+/**
+ * A small line drawing of what the Defuser sees — the picture an Expert
+ * matches a spoken description against to find the right page. Modules author
+ * the drawing as data (paths on a `width` × `height` space, default 100 × 100);
+ * the shared viewer draws it. Never markup, same rule as the rest of the manual.
+ */
+export interface ManualSketch {
+  /** Accessible name of the drawing. */
+  label: string;
+  width?: number;
+  height?: number;
+  shapes: readonly ManualSketchShape[];
+  texts?: readonly ManualSketchText[];
+}
+
+/**
+ * A set of small button-layout diagrams (Who's on First, step 1): every entry
+ * is a `columns` × `rows` grid of buttons with ONE of them marked. `cell` is
+ * the marked button, counted left to right, top to bottom, from 0. `caption`
+ * names the same position in words, so the diagram never stands alone.
+ */
+export interface ManualPositionGrid {
+  columns: number;
+  rows: number;
+  entries: ReadonlyArray<{ label: string; cell: number; caption: string }>;
+}
+
 export interface ManualSection {
   heading?: string;
   /** Plain text content or a structured description for rendering. */
   content: string;
+  /** Additive: short points listed under `content` (the "how it works" list). */
+  bullets?: readonly string[];
+  /** Additive: a labelled drawing placed under the section's text (e.g. position versus label). */
+  figure?: ManualSketch;
+  /** Where `figure` goes: under the text (default), or to its right for a small drawing. */
+  figurePlacement?: 'below' | 'beside';
+  /** Additive: button-layout diagrams, one per entry (Who's on First, step 1). */
+  positionGrid?: ManualPositionGrid;
   table?: ManualTable;
   /** Additive (Story 6.4): a single structured maze rendered by PageRenderer. */
   maze?: ManualMaze;
@@ -166,12 +246,26 @@ export interface ManualSection {
   venn?: ManualVenn;
   /** Additive: the port identification chart (the casing appendix). */
   ports?: ManualPortChart;
+  /**
+   * Additive: sections laid out SIDE BY SIDE under this one, left to right —
+   * for two lookups that are used together (decode a letter, then find the
+   * word) and would otherwise sit a scroll apart.
+   */
+  columns?: readonly ManualSection[];
+  /** Relative widths of `columns` (default: equal), e.g. [3, 2] for a diagram beside its legend. */
+  columnWeights?: readonly number[];
 }
 
 /** Structured manual content. NOT raw HTML or untyped JSX. */
 export interface ManualPage {
   chapterId: string;
   chapterTitle: string;
+  /**
+   * Additive: a sketch of the thing this chapter is about, as the Defuser sees
+   * it. Shown beside the chapter's opening text and, small, in the chapter
+   * list — it is how an Expert finds the page for "four coloured squares".
+   */
+  sketch?: ManualSketch;
   sections: ManualSection[];
 }
 

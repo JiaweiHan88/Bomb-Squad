@@ -132,7 +132,9 @@ export default function ActiveRound() {
   // tint would otherwise sit on top of the blast (scenes/detonation.ts).
   const bannerWaits = showsBomb && blast === 'blast';
   return (
-    <div className="relative flex flex-1 flex-col">
+    // min-h-0: a surface that fills the viewport (manual, lounge) must be able
+    // to shrink to the space under the header instead of growing the page.
+    <div className="relative flex min-h-0 flex-1 flex-col">
       {surface}
       {bannerWaits ? null : <ResolutionBanner />}
       {/* Bomb-Room lifeline toast overlay (Story 9.3): a top-right stacked, 8s,

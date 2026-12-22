@@ -2,24 +2,26 @@ import type { Locale, ManualPage, ManualVenn, ManualVennSet } from '../../types/
 import { COMPLICATED_WIRES_MODULE_ID, type WireAttributes } from './types.js';
 import { codeForAttributes } from './solve.js';
 import { CW_VENN_ELLIPSES, CW_VENN_HEIGHT, CW_VENN_REGION_POINTS, CW_VENN_WIDTH } from './venn.js';
+import { complicatedWiresSketch } from './sketch.js';
 
 /** Locale-keyed prose. The cut-code LETTERS (C/D/S/P/B) printed in the Venn
  *  regions are locale-invariant; only names and descriptions translate. */
 const TEXT = {
   en: {
     title: 'Complicated Wires',
+    sketch: 'Sketch of the Complicated Wires module',
     intro:
-      'The module shows three to six wires, each carrying any combination of ' +
-      'four attributes: a red stripe, a blue stripe, a white star, and a lit ' +
-      'LED. Evaluate each wire INDEPENDENTLY: read its four attributes, find ' +
-      'the region of the Venn diagram below where exactly those attributes ' +
-      'overlap, and apply the cut code printed there. Cut every wire that ' +
-      'should be cut; leave the rest. A severed wire cannot be un-cut.',
+      'Three to six striped wires run top to bottom. Each has a light above ' +
+      'it and a box below it that may hold a star.',
+    points: [
+      'Judge every wire on its own, by four things: a red stripe, a blue stripe, a star below it, a lit light above it.',
+      'Find the region of the diagram below where exactly those things overlap, and follow the letter printed there.',
+      'Cut every wire that should be cut and leave the rest. A severed wire cannot be un-cut.',
+    ],
     codesHeading: 'Cut codes',
     codesBody:
-      'Each region of the Venn diagram holds one code. S, P and B depend on the ' +
-      "bomb's edgework (serial number, ports, batteries), which the Defuser " +
-      'reads off the bomb face.',
+      'S, P and B depend on the bomb casing (serial number, ports, ' +
+      'batteries): see the appendix.',
     codesHeaders: ['Code', 'Rule'],
     codeRules: [
       'Cut the wire',
@@ -30,11 +32,9 @@ const TEXT = {
     ],
     vennHeading: 'Venn diagram',
     vennBody:
-      'Each outline holds the wires that have one attribute: red stripe (solid ' +
-      'red line), blue stripe (dashed blue line), star (dotted black line), lit ' +
-      'LED (dash-dot yellow line). A wire sits inside the outline of every ' +
-      'attribute it has and outside all the others; a wire with none of the ' +
-      'four sits in the frame, outside every outline.',
+      'Each outline holds the wires with one attribute. A wire sits inside ' +
+      'the outline of every attribute it has and outside all the others; a ' +
+      'wire with none of the four sits in the frame, outside every outline.',
     setNames: { redStripe: 'Red stripe', blueStripe: 'Blue stripe', star: 'Star', led: 'LED' },
     noAttributes: 'No attributes',
     vennDescription:
@@ -42,15 +42,15 @@ const TEXT = {
   },
   zh: {
     title: '复杂接线 (Complicated Wires)',
-    intro:
-      '模块上有三到六根导线，每根可带有四种属性的任意组合：红色条纹、蓝色条纹、' +
-      '白色星标、以及点亮的 LED。逐根「独立」判断：读出它的四个属性，在下面的' +
-      '维恩图中找到恰好是这些属性重叠的区域，套用其中印的剪断代码。应剪断的全部剪断，其余保留。' +
-      '剪断的导线无法复原。',
+    sketch: '复杂接线模块示意图',
+    intro: '三到六根带条纹的导线自上而下排列。每根导线上方有一盏灯，下方有一个可能印着星标的方框。',
+    points: [
+      '逐根「独立」判断，看四样东西：红色条纹、蓝色条纹、下方的星标、上方亮着的灯。',
+      '在下面的维恩图中找到恰好是这些属性重叠的区域，按其中印的字母处理。',
+      '应剪断的全部剪断，其余保留。剪断的导线无法复原。',
+    ],
     codesHeading: '剪断代码',
-    codesBody:
-      '维恩图的每个区域给出一个代码。S、P、B 取决于炸弹的边缘信息（序列号、端口、' +
-      '电池），由拆弹手从弹体表面读取。',
+    codesBody: 'S、P、B 取决于炸弹外壳上的信息（序列号、端口、电池）：见附录。',
     codesHeaders: ['代码', '规则'],
     codeRules: [
       '剪断该导线',
@@ -61,8 +61,7 @@ const TEXT = {
     ],
     vennHeading: '维恩图',
     vennBody:
-      '每个轮廓包含带有某一属性的导线：红色条纹（红色实线）、蓝色条纹（蓝色虚线）、' +
-      '星标（黑色点线）、点亮的 LED（黄色点划线）。导线位于它具有的每个属性的轮廓之内、' +
+      '每个轮廓包含带有某一属性的导线。导线位于它具有的每个属性的轮廓之内、' +
       '其余轮廓之外；四种属性都没有的导线位于所有轮廓之外的方框中。',
     setNames: { redStripe: '红条纹', blueStripe: '蓝条纹', star: '星标', led: 'LED' },
     noAttributes: '无任何属性',
@@ -128,22 +127,34 @@ export function getComplicatedWiresManualPages(locale: Locale = 'en'): ManualPag
     {
       chapterId: COMPLICATED_WIRES_MODULE_ID,
       chapterTitle: t.title,
+      sketch: complicatedWiresSketch(t.sketch),
       sections: [
         {
           content: t.intro,
+          bullets: [...t.points],
         },
+        // The diagram and the meaning of its letters, side by side: one glance
+        // from a region to its rule.
         {
-          heading: t.codesHeading,
-          content: t.codesBody,
-          table: {
-            headers: [...t.codesHeaders],
-            rows: CODE_LETTERS.map((letter, i) => [letter, t.codeRules[i]!]),
-          },
-        },
-        {
-          heading: t.vennHeading,
-          content: t.vennBody,
-          venn: getComplicatedWiresVenn(locale),
+          content: '',
+          columnWeights: [3, 2],
+          columns: [
+            {
+              heading: t.vennHeading,
+              content: t.vennBody,
+              venn: getComplicatedWiresVenn(locale),
+            },
+            {
+              heading: t.codesHeading,
+              content: t.codesBody,
+              table: {
+                headers: [...t.codesHeaders],
+                rows: CODE_LETTERS.map((letter, i) => [letter, t.codeRules[i]!]),
+                // A narrow column of sentences: let them wrap, left-aligned.
+                rightAlignLastColumn: false,
+              },
+            },
+          ],
         },
       ],
     },

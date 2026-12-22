@@ -1,24 +1,30 @@
 import type { Locale, ManualPage, ManualSymbol } from '../../types/index.js';
 import { KEYPADS_MODULE_ID, KEYPAD_COLUMNS, SYMBOLS_PER_COLUMN } from './types.js';
 import { KEYPAD_SYMBOL_ART, KEYPAD_SYMBOL_STROKE, KEYPAD_SYMBOL_VIEWBOX } from './symbols.js';
+import { keypadsSketch } from './sketch.js';
 
 /** Locale-keyed prose. The drawn symbols are locale-invariant. */
 const TEXT = {
   en: {
     title: 'Keypads',
-    intro:
-      'Find the ONE column below that contains all four symbols on your ' +
-      'keypad, then press the four buttons in the order their symbols appear ' +
-      'from top to bottom in that column. A press out of order records a ' +
-      'strike; your correct presses so far are kept, so you can keep going.',
+    sketch: 'Sketch of the Keypads module',
+    intro: 'Four keys in a square, each printed with a different symbol.',
+    points: [
+      'Exactly ONE column below contains all four of the symbols.',
+      'Press the four keys in the order their symbols appear in that column, top to bottom.',
+      'A press out of order is a strike. The correct presses so far are kept.',
+    ],
     cols: ['Col 1', 'Col 2', 'Col 3', 'Col 4', 'Col 5', 'Col 6'],
   },
   zh: {
     title: '按键板 (Keypads)',
-    intro:
-      '在下表中找到唯一同时包含你按键板上全部四个符号的那一列，然后按照这四个' +
-      '符号在该列中从上到下出现的顺序依次按下四个按钮。顺序按错会记一次失误' +
-      '(strike)，但已按对的部分会保留，可以继续完成。',
+    sketch: '按键板模块示意图',
+    intro: '四个按键排成方形，每个按键上印着一个不同的符号。',
+    points: [
+      '下表中「只有一列」同时包含这四个符号。',
+      '按照四个符号在该列中从上到下出现的顺序，依次按下四个按键。',
+      '顺序按错会记一次失误(strike)，已按对的部分会保留。',
+    ],
     cols: ['第1列', '第2列', '第3列', '第4列', '第5列', '第6列'],
   },
 } as const;
@@ -48,9 +54,11 @@ export function getKeypadsManualPages(locale: Locale = 'en'): ManualPage[] {
     {
       chapterId: KEYPADS_MODULE_ID,
       chapterTitle: t.title,
+      sketch: keypadsSketch(t.sketch),
       sections: [
         {
           content: t.intro,
+          bullets: [...t.points],
           symbolGrid: {
             headers: [...t.cols],
             rows,

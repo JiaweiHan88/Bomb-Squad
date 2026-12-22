@@ -20,18 +20,17 @@ describe('wire-sequences client binding', () => {
     expect(typeof WIRE_SEQUENCES_MODULE.reduce).toBe('function');
     const pages = WIRE_SEQUENCES_MODULE.getManualPages();
     expect(pages[0].chapterId).toBe(WIRE_SEQUENCES_MODULE_ID);
-    // the three colour tables render the CUT_RULES answer column
+    // the rule table renders CUT_RULES, a column per wire colour
     const format = (cell: ReadonlyArray<string>): string =>
       cell.length <= 1
         ? cell[0]
         : cell.length === 2
           ? `${cell[0]} or ${cell[1]}`
           : `${cell.slice(0, -1).join(', ')} or ${cell[cell.length - 1]}`;
-    for (const color of WIRE_SEQ_COLORS) {
-      const heading = `${color[0].toUpperCase()}${color.slice(1)} wire occurrences`;
-      const table = pages[0].sections.find((s) => s.heading === heading)?.table;
-      expect(table?.rows.map((r) => r[1])).toEqual(CUT_RULES[color].map(format));
-    }
+    const table = pages[0].sections.find((s) => s.table !== undefined)?.table;
+    WIRE_SEQ_COLORS.forEach((color, i) => {
+      expect(table?.rows.map((r) => r[i + 1])).toEqual(CUT_RULES[color].map(format));
+    });
   });
 
   it('is listed for the sandbox picker', () => {

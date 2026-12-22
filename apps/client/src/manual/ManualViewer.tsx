@@ -6,6 +6,7 @@ import { adjacentChapterId, type ManualChapter } from './chapters.js';
 import { searchChapters } from './search.js';
 import { publishManualPosition } from './publishPosition.js';
 import PageRenderer from './PageRenderer.js';
+import { SketchView } from './Sketch.js';
 
 /**
  * The Expert's defusal handbook (Story 5.2). Visual spec: mockup
@@ -210,7 +211,7 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
 
   if (current === null) {
     return (
-      <div className="grid h-screen place-items-center bg-surface font-body text-ink-muted">
+      <div className="grid flex-1 place-items-center bg-surface font-body text-ink-muted">
         No manual chapters available.
       </div>
     );
@@ -241,7 +242,11 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
 
   return (
     <div
-      className="relative grid h-screen grid-cols-[300px_1fr] overflow-hidden font-body text-ink-primary"
+      // Fills the space its parent gives it — under the app header, never the
+      // whole window (AppShell locks the page to the viewport for this marker).
+      // The sheet content is the one thing here that scrolls.
+      data-fills-viewport
+      className="relative grid min-h-0 flex-1 grid-cols-[312px_1fr] overflow-hidden font-body text-ink-primary"
       style={{
         background:
           'radial-gradient(120% 90% at 30% 0%, #211D24 0%, var(--color-surface) 55%, #0C0B0E 100%)',
@@ -249,20 +254,22 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
     >
       {/* SIDEBAR — operator world */}
       <aside
-        className="relative z-10 flex flex-col border-r px-7 py-11"
+        className="relative z-10 flex min-h-0 flex-col border-r px-6 py-5"
         style={{ borderColor: '#2A242F' }}
       >
-        <div className="mb-7">
-          <div className="mb-2 font-mono text-xs uppercase tracking-[0.26em] text-ink-muted">
-            Defusal Handbook
-          </div>
-          <div className="font-manual text-[26px] font-bold text-ink-primary">Chapters</div>
+        {/* Heading and language switch share a row: the list below needs the
+            height — all chapters must stay on screen without the page scrolling. */}
+        <div className="mb-1.5 flex-none whitespace-nowrap font-mono text-xs uppercase tracking-[0.26em] text-ink-muted">
+          Defusal Handbook
+        </div>
+        <div className="mb-3 flex flex-none items-center justify-between gap-3">
+          <div className="font-manual text-[26px] font-bold leading-none text-ink-primary">Chapters</div>
 
           {/* Manual language selector (i18n). Switching re-selects the localized
               pages upstream (buildChapters depends on manualLocale); chapter ids
               are language-invariant, so the open chapter is preserved. */}
           <div
-            className="mt-3.5 inline-flex gap-1 rounded-md border p-0.5"
+            className="inline-flex flex-none gap-1 rounded-md border p-0.5"
             role="group"
             aria-label="Manual language"
             style={{ borderColor: '#2A242F' }}
@@ -288,7 +295,9 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
           </div>
         </div>
 
-        <nav className="flex flex-1 flex-col gap-0.5" aria-label="Manual chapters">
+        {/* Sized to fit the smallest supported window; if it ever cannot (a much
+            longer manual), the list scrolls rather than cutting chapters off. */}
+        <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Manual chapters">
           {visibleChapters.map((chapter) => {
             const active = chapter.chapterId === current.chapterId;
             // Story 9.1: a locked chapter is listed (canonical number preserved)
@@ -304,7 +313,7 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
                 aria-disabled={locked || undefined}
                 onClick={locked ? undefined : () => selectChapter(chapter.chapterId)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex items-center gap-3.5 rounded-md px-3.5 py-2 text-left font-manual text-md transition-colors ${
+                className={`flex flex-none items-center gap-2.5 rounded-md px-3 py-[3px] text-left font-manual text-md leading-tight transition-colors ${
                   locked
                     ? 'cursor-default text-ink-muted opacity-40'
                     : active
@@ -319,6 +328,16 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
                 >
                   {numberOf(chapter.chapterId)}
                 </span>
+                {/* The module's picture, on a scrap of manual paper: the Defuser
+                    describes what they see, the Expert spots it here. Every row
+                    reserves the slot so titles stay aligned. */}
+                <span
+                  className={`grid h-7 w-7 flex-none place-items-center rounded-[3px] ${
+                    chapter.sketch === undefined ? '' : active ? 'bg-white/40' : 'bg-surface-manual'
+                  } ${active || locked ? '' : 'opacity-90'}`}
+                >
+                  {chapter.sketch !== undefined && <SketchView sketch={chapter.sketch} size={25} decorative />}
+                </span>
                 {chapter.chapterTitle}
               </button>
             );
@@ -328,7 +347,7 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
           )}
         </nav>
 
-        <div className="mt-5 border-t pt-4" style={{ borderColor: '#2A242F' }}>
+        <div className="mt-3 flex-none border-t pt-3" style={{ borderColor: '#2A242F' }}>
           {searchOpen ? (
             <input
               ref={searchInputRef}
@@ -358,15 +377,14 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
       {/* DESK + PAPER */}
       {/* flex (not grid place-items): the sheet's h-full needs a definite
           container height to resolve against, or it silently grows past the desk */}
-      <main className="relative z-10 flex items-center justify-center overflow-hidden px-14 py-10">
+      <main className="relative z-10 flex min-h-0 items-center justify-center overflow-hidden px-14 py-10 [@media(max-height:860px)]:py-5">
         <article
-          className="relative flex h-full max-h-full flex-col rounded-sm border bg-surface-manual text-ink-manual"
+          className="relative flex h-full max-h-full flex-col rounded-sm border bg-surface-manual px-16 pb-8 pt-12 text-ink-manual [@media(max-height:860px)]:pb-5 [@media(max-height:860px)]:pt-7"
           style={{
             width: 'min(980px, 100%)',
             borderColor: '#C9BC9D',
             boxShadow: 'var(--panel-manual-shadow), 0 30px 70px rgba(0,0,0,0.45)',
             transform: 'rotate(-0.8deg)',
-            padding: '48px 64px 32px',
           }}
         >
           {/* paper grain (mockup .paper-grain) */}

@@ -20,9 +20,13 @@ describe('simon-says client binding', () => {
     expect(typeof SIMON_SAYS_MODULE.reduce).toBe('function');
     const pages = SIMON_SAYS_MODULE.getManualPages();
     expect(pages[0].chapterId).toBe(SIMON_SAYS_MODULE_ID);
-    // Both translation tables render: 3 strike rows each → 6 flashed→press tables.
-    const pressTables = pages[0].sections.filter((s) => s.table?.headers[0] === 'Flashed');
-    expect(pressTables).toHaveLength(6);
+    // Both translation tables render, each a matrix of 3 strike rows × 4 flash colours.
+    const pressTables = pages[0].sections.filter((s) => s.table?.headers[0] === 'Press');
+    expect(pressTables).toHaveLength(2);
+    for (const { table } of pressTables) {
+      expect(table!.rows).toHaveLength(3);
+      expect(table!.headers).toHaveLength(5);
+    }
   });
 
   it('is listed for the sandbox picker', () => {

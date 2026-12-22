@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { flattenManualSections } from '@bomb-squad/shared';
 import { MEMORY_MODULE_ID } from '@bomb-squad/shared';
 import { MEMORY_MODULE, SANDBOX_MODULES } from '../index.js';
 import { getModuleRenderer } from '../registry.js';
@@ -21,7 +22,7 @@ describe('memory client binding', () => {
     const pages = MEMORY_MODULE.getManualPages();
     expect(pages[0].chapterId).toBe(MEMORY_MODULE_ID);
     // Five stage tables (Display→Action), one per stage.
-    const stageTables = pages[0].sections.filter((s) => s.table?.headers[0] === 'Display');
+    const stageTables = flattenManualSections(pages[0].sections).filter((s) => s.table?.headers[0] === 'Display');
     expect(stageTables).toHaveLength(5);
   });
 

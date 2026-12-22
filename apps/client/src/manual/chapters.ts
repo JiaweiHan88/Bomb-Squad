@@ -1,4 +1,4 @@
-import type { ManualPage } from '@bomb-squad/shared';
+import type { ManualPage, ManualSketch } from '@bomb-squad/shared';
 
 /**
  * A manual chapter: all pages sharing one `chapterId`, in input order.
@@ -12,6 +12,8 @@ export interface ManualChapter {
   chapterId: string;
   /** Title of the chapter's first page. */
   chapterTitle: string;
+  /** The first sketch any of the chapter's pages carries — its picture in the chapter list. */
+  sketch?: ManualSketch;
   pages: ManualPage[];
 }
 
@@ -24,10 +26,12 @@ export function buildChapters(pages: readonly ManualPage[]): ManualChapter[] {
       byId.set(page.chapterId, {
         chapterId: page.chapterId,
         chapterTitle: page.chapterTitle,
+        ...(page.sketch !== undefined ? { sketch: page.sketch } : {}),
         pages: [page],
       });
     } else {
       existing.pages.push(page);
+      if (existing.sketch === undefined && page.sketch !== undefined) existing.sketch = page.sketch;
     }
   }
   return [...byId.values()];

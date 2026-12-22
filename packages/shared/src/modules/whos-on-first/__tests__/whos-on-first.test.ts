@@ -388,18 +388,25 @@ describe('getWhosOnFirstManualPages — generated from the same tables as the so
     expect(pages[0].chapterId).toBe(WHOS_ON_FIRST_MODULE_ID);
   });
 
-  it('Step-1 table reconstructs DISPLAY_POSITIONS exactly (manual ↔ solver share the constant)', () => {
-    const table = pages[0].sections[0].table;
-    expect(table).toBeDefined();
-    expect(table!.rows).toHaveLength(28);
-    for (const [display, positionName] of table!.rows) {
-      const word = display === '(blank)' ? '' : display;
-      expect(POSITION_NAMES[DISPLAY_POSITIONS[word]]).toBe(positionName);
+  const step1 = pages[0].sections.find((s) => s.positionGrid !== undefined);
+  const step2 = pages[0].sections.find((s) => s.table !== undefined);
+
+  it('Step-1 diagrams reconstruct DISPLAY_POSITIONS exactly (manual ↔ solver share the constant)', () => {
+    const grid = step1?.positionGrid;
+    expect(grid).toBeDefined();
+    // Two columns of three buttons, numbered left to right, top to bottom.
+    expect([grid!.columns, grid!.rows]).toEqual([2, 3]);
+    expect(grid!.entries).toHaveLength(28);
+    for (const { label, cell, caption } of grid!.entries) {
+      const word = label === '(blank)' ? '' : label;
+      expect(DISPLAY_POSITIONS[word]).toBe(cell);
+      // The position is also named in words under the diagram.
+      expect(POSITION_NAMES[cell]).toBe(caption);
     }
   });
 
   it('Step-2 table reconstructs LABEL_PRIORITIES exactly', () => {
-    const table = pages[0].sections[1].table;
+    const table = step2?.table;
     expect(table).toBeDefined();
     expect(table!.rows).toHaveLength(28);
     for (const [label, listStr] of table!.rows) {
@@ -407,30 +414,25 @@ describe('getWhosOnFirstManualPages — generated from the same tables as the so
     }
   });
 
-  it('both tables express left-alignment via presentation metadata, NOT a phantom spacer column (TD-9)', () => {
-    for (const section of pages[0].sections) {
-      const table = section.table!;
-      // Exactly two real columns — no empty trailing spacer.
-      expect(table.headers).toHaveLength(2);
-      expect(table.headers.every((h) => h !== '')).toBe(true);
-      for (const row of table.rows) {
-        expect(row).toHaveLength(2);
-        expect(row[row.length - 1]).not.toBe('');
-      }
-      // Presentation metadata replaces the spacer: last column opts out of the
-      // viewer's right-align rule so both columns stay left-aligned.
-      expect(table.rightAlignLastColumn).toBe(false);
+  it('the Step-2 table expresses left-alignment via presentation metadata, NOT a phantom spacer column (TD-9)', () => {
+    const table = step2!.table!;
+    // Exactly two real columns — no empty trailing spacer.
+    expect(table.headers).toHaveLength(2);
+    expect(table.headers.every((h) => h !== '')).toBe(true);
+    for (const row of table.rows) {
+      expect(row).toHaveLength(2);
+      expect(row[row.length - 1]).not.toBe('');
     }
+    // Presentation metadata replaces the spacer: last column opts out of the
+    // viewer's right-align rule so both columns stay left-aligned.
+    expect(table.rightAlignLastColumn).toBe(false);
   });
 
   it('opts out of colour-word emphasis so RED is not falsely tinted (colourblind floor, TD-9)', () => {
     // The Step-1 table contains RED alongside the near-spellings READ/REED/LEED;
     // tinting only RED would be a false cue. The emphasis opt-out (consumed by
     // PageRenderer) renders every cell as plain text.
-    const step1 = pages[0].sections[0].table!;
-    expect(step1.rows.some(([display]) => display === 'RED')).toBe(true);
-    for (const section of pages[0].sections) {
-      expect(section.table!.emphasizeColorWords).toBe(false);
-    }
+    expect(step1!.positionGrid!.entries.some(({ label }) => label === 'RED')).toBe(true);
+    expect(step2!.table!.emphasizeColorWords).toBe(false);
   });
 });

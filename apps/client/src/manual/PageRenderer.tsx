@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
 import type { ManualMaze, ManualPage, ManualSection, ManualTable } from '@bomb-squad/shared';
 import { splitColorWords, MANUAL_COLOR_INKS } from './colorWords.js';
 import { MazeDiagram } from './MazeDiagram.js';
 import { SymbolGridView } from './SymbolGrid.js';
 import { VennDiagram } from './VennDiagram.js';
 import { PortChart } from './PortChart.js';
+import { SketchView } from './Sketch.js';
+import { PositionGridView } from './PositionGrid.js';
 
 /**
  * Generic structured-data renderer: one ManualPage → paper-styled React (AC4).
@@ -28,6 +31,35 @@ function EmphasizedText({ text }: { text: string }) {
     </>
   );
 }
+
+/**
+ * A Morse code cell drawn as dots and dashes. The '.'/'-' text stays in the
+ * DOM (visually hidden) for screen readers, search and copy.
+ */
+function MorseCode({ code }: { code: string }) {
+  const marks = [...code];
+  const dot = 6;
+  const dash = 17;
+  const gap = 4.5;
+  let x = 0;
+  const drawn = marks.map((mark, i) => {
+    const w = mark === '-' ? dash : dot;
+    const rect = <rect key={i} x={x} y={0} width={w} height={dot} rx={mark === '-' ? 1.5 : dot / 2} fill="#211A12" />;
+    x += w + gap;
+    return rect;
+  });
+  const width = Math.max(x - gap, 0);
+  return (
+    <span className="inline-flex items-center" data-testid="morse-code">
+      <svg width={width} height={dot} viewBox={`0 0 ${width} ${dot}`} aria-hidden className="block">
+        {drawn}
+      </svg>
+      <span className="sr-only">{code}</span>
+    </span>
+  );
+}
+
+const isMorse = (cell: string): boolean => /^[.-]+$/.test(cell);
 
 function TableView({ table }: { table: ManualTable }) {
   const hasHeaders = table.headers.some((h) => h.trim() !== '');
@@ -63,7 +95,7 @@ function TableView({ table }: { table: ManualTable }) {
                 }`}
                 style={{ borderColor: '#211A12', color: '#8A7A5E' }}
               >
-                {header}
+                {emphasize ? <EmphasizedText text={header} /> : header}
               </th>
             ))}
           </tr>
@@ -84,7 +116,13 @@ function TableView({ table }: { table: ManualTable }) {
                 }`}
                 style={{ borderColor: '#D8CBAC', color: '#2A2118' }}
               >
-                {emphasize ? <EmphasizedText text={cell} /> : cell}
+                {table.morseColumns?.includes(c) === true && isMorse(cell) ? (
+                  <MorseCode code={cell} />
+                ) : emphasize ? (
+                  <EmphasizedText text={cell} />
+                ) : (
+                  cell
+                )}
               </td>
             ))}
           </tr>
@@ -105,17 +143,58 @@ function MazeGridView({ mazes }: { mazes: ManualMaze[] }) {
   );
 }
 
-function SectionView({ section }: { section: ManualSection }) {
-  return (
-    <section className="mb-5">
+function SectionView({ section, aside }: { section: ManualSection; aside?: ReactNode }) {
+  const text = (
+    <>
       {section.heading !== undefined && (
         <h2 className="mb-2 font-manual text-[20px] font-bold">{section.heading}</h2>
       )}
       {section.content !== '' && (
-        <p className="mb-3 max-w-[60ch] font-manual text-[17px] leading-[1.55]" style={{ color: '#2A2118' }}>
+        <p className="mb-3 max-w-[66ch] font-manual text-[17px] leading-[1.55]" style={{ color: '#2A2118' }}>
           <EmphasizedText text={section.content} />
         </p>
       )}
+      {section.bullets !== undefined && (
+        <ul
+          className="mb-3 max-w-[66ch] list-disc space-y-1 pl-5 font-manual text-[17px] leading-[1.45] marker:text-[#8A7A5E]"
+          style={{ color: '#2A2118' }}
+        >
+          {section.bullets.map((bullet, i) => (
+            <li key={i}>
+              <EmphasizedText text={bullet} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+  // A small drawing set beside its section's text (the casing appendix).
+  const besideFigure =
+    section.figure !== undefined && section.figurePlacement === 'beside' ? (
+      <figure className="mb-3 hidden flex-none @[560px]:block">
+        <SketchView sketch={section.figure} size={92} />
+      </figure>
+    ) : undefined;
+  const side = aside ?? besideFigure;
+  return (
+    <section className="mb-5">
+      {side === undefined ? (
+        text
+      ) : (
+        // Text with a picture beside it — the text keeps its reading measure,
+        // the picture takes the free margin. In a narrow pane (the spectator
+        // lounge) the picture is dropped rather than squeezing the text.
+        <div className="flex items-start justify-between gap-8">
+          <div className="min-w-0 flex-1">{text}</div>
+          {side}
+        </div>
+      )}
+      {section.figure !== undefined && besideFigure === undefined && (
+        <figure className="mb-3 flex justify-center">
+          <SketchView sketch={section.figure} size={150} className="h-auto max-w-full" />
+        </figure>
+      )}
+      {section.positionGrid !== undefined && <PositionGridView grid={section.positionGrid} />}
       {section.table !== undefined && <TableView table={section.table} />}
       {section.maze !== undefined && (
         <div className="mb-3">
@@ -126,15 +205,37 @@ function SectionView({ section }: { section: ManualSection }) {
       {section.symbolGrid !== undefined && <SymbolGridView grid={section.symbolGrid} />}
       {section.venn !== undefined && <VennDiagram venn={section.venn} />}
       {section.ports !== undefined && <PortChart chart={section.ports} />}
+      {section.columns !== undefined && (
+        <div className="flex flex-col items-stretch @[640px]:flex-row @[640px]:items-start @[640px]:gap-10">
+          {section.columns.map((column, i) => (
+            <div key={i} className="min-w-0" style={{ flex: `${section.columnWeights?.[i] ?? 1} 1 0%` }}>
+              <SectionView section={column} />
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
 export default function PageRenderer({ page }: { page: ManualPage }) {
+  // The page's sketch sits beside its first section: "this is the thing you
+  // are being told about" before any rule is read.
+  const sketch =
+    page.sketch === undefined ? undefined : (
+      <figure
+        className="mb-3 hidden flex-none rounded-sm p-1 @[560px]:block"
+        style={{ backgroundColor: 'rgba(33,26,18,0.04)' }}
+      >
+        <SketchView sketch={page.sketch} size={148} />
+      </figure>
+    );
   return (
-    <div>
+    // A size container: the layout answers to the width of the sheet it is on
+    // (the Expert's desk or a spectator's card), not to the browser window.
+    <div className="@container">
       {page.sections.map((section, i) => (
-        <SectionView key={i} section={section} />
+        <SectionView key={i} section={section} aside={i === 0 ? sketch : undefined} />
       ))}
     </div>
   );

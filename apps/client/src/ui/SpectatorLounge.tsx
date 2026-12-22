@@ -60,7 +60,9 @@ export default function SpectatorLounge({ chapters }: { chapters: ManualChapter[
   const showLifelineTokens = session.config.modifiers.spectatorLifelines && isEarner;
 
   return (
-    <div className="relative flex h-screen flex-col bg-surface">
+    // Fills the space under the app header (see AppShell): the panes scroll,
+    // the lounge as a whole never does.
+    <div data-fills-viewport className="relative flex min-h-0 flex-1 flex-col bg-surface">
       {/* TOP BAR — lounge/voice indicator (left) · lifeline affordance (right) */}
       <div
         className="flex items-center justify-between border-b px-6 py-2.5"

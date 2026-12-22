@@ -1,6 +1,7 @@
 import type { Locale, ManualPage, ManualSection } from '../../types/index.js';
 import { WIRES_MODULE_ID } from './types.js';
 import { WIRES_RULES } from './solve.js';
+import { wiresSketch } from './sketch.js';
 
 /** Locale-keyed prose. Rule-table row values (condition/action text, colour
  *  names) are locale-invariant — the Defuser reads them off the
@@ -10,22 +11,27 @@ const TEXT = {
     title: 'Wires',
     countHeadings: { 3: 'Three wires', 4: 'Four wires', 5: 'Five wires', 6: 'Six wires' },
     ruleHeaders: ['#', 'Condition', 'Action'],
-    intro:
-      'The module shows three to six coloured wires. Cut exactly one wire to ' +
-      'disarm it. Count the wires first, then apply the matching table below — ' +
-      'the rules differ for every wire count. Apply the first rule that ' +
-      'matches, reading top to bottom. Wire positions are counted from the ' +
-      'top, starting at 1. A severed wire cannot be un-cut.',
+    sketch: 'Sketch of the Wires module',
+    intro: 'Three to six coloured wires run across the module. Exactly one of them must be cut.',
+    points: [
+      'Count the wires, then use the table for that count. The rules differ for every count.',
+      'Read the table top to bottom and apply the FIRST rule that matches.',
+      'Wires are counted from the top, starting at 1.',
+      'A severed wire cannot be un-cut.',
+    ],
   },
   zh: {
     title: '接线 (Wires)',
     countHeadings: { 3: '三根线', 4: '四根线', 5: '五根线', 6: '六根线' },
     ruleHeaders: ['#', '条件', '操作'],
-    intro:
-      '模块上有三到六根彩色导线。剪断且仅剪断一根即可拆除。先数清导线数量，' +
-      '再套用下面对应数量的表格——不同导线数量的规则不同。从上到下阅读，套用' +
-      '第一条匹配的规则。导线位置从最上方开始编号，第一根为 1。剪断的导线无法' +
-      '复原。',
+    sketch: '接线模块示意图',
+    intro: '模块上横着三到六根彩色导线。只需剪断其中正确的一根。',
+    points: [
+      '先数清导线数量，再用对应数量的表格。不同数量的规则不同。',
+      '从上到下阅读表格，套用「第一条」匹配的规则。',
+      '导线从最上方开始编号，第一根为 1。',
+      '剪断的导线无法复原。',
+    ],
   },
 } as const;
 
@@ -50,9 +56,11 @@ export function getWiresManualPages(locale: Locale = 'en'): ManualPage[] {
     {
       chapterId: WIRES_MODULE_ID,
       chapterTitle: t.title,
+      sketch: wiresSketch(t.sketch),
       sections: [
         {
           content: t.intro,
+          bullets: [...t.points],
         },
         ...ruleSections,
       ],

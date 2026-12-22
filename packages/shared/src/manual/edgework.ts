@@ -6,6 +6,7 @@ import {
   PORT_TYPES,
   SERIAL_LENGTH,
 } from '../generation/bombContext.js';
+import { batteriesFigure, casingSketch, indicatorsFigure, serialFigure } from './casingSketch.js';
 
 /**
  * The manual's reference appendix for the bomb casing ("edgework"): where the
@@ -31,6 +32,12 @@ export const REFERENCE_CHAPTER_IDS = [EDGEWORK_CHAPTER_ID] as const;
 const TEXT = {
   en: {
     title: 'Appendix: Bomb Casing',
+    sketch: 'Sketch of the bomb casing, seen from the front',
+    serialFigure: 'A serial number sticker reading KT4NE5, with the final digit marked',
+    batteriesFigure: 'Two battery holders: one holding two cells, one holding a single cell — three batteries',
+    indicatorsFigure: 'Two indicators: FRK with its light on, CAR with its light off',
+    lit: 'LIT',
+    unlit: 'UNLIT',
     intro:
       'Several modules depend on details of the bomb casing. Only the Defuser ' +
       'can see them, by turning the bomb to look at its two ends and its top. ' +
@@ -80,6 +87,12 @@ const TEXT = {
   },
   zh: {
     title: '附录：炸弹外壳',
+    sketch: '炸弹外壳正面示意图',
+    serialFigure: '序列号贴纸 KT4NE5，最后一位数字被标出',
+    batteriesFigure: '两个电池座：一个装有两节电池，一个只装一节——共三节电池',
+    indicatorsFigure: '两个指示灯：FRK 灯亮，CAR 灯不亮',
+    lit: '亮',
+    unlit: '不亮',
     intro:
       '有几个模块要用到炸弹外壳上的信息。只有拆弹手能看到它们：转动炸弹，' +
       '查看两端和顶面。本附录说明每项信息在哪里、怎么读。',
@@ -139,13 +152,26 @@ export function getEdgeworkManualPages(locale: Locale = 'en'): ManualPage[] {
     {
       chapterId: EDGEWORK_CHAPTER_ID,
       chapterTitle: t.title,
+      sketch: casingSketch(t.sketch),
       sections: [
         { content: t.intro },
-        { heading: t.serialHeading, content: t.serialBody },
-        { heading: t.batteriesHeading, content: t.batteriesBody },
+        {
+          heading: t.serialHeading,
+          content: t.serialBody,
+          figure: serialFigure(t.serialFigure, 'KT4NE5'),
+          figurePlacement: 'beside',
+        },
+        {
+          heading: t.batteriesHeading,
+          content: t.batteriesBody,
+          figure: batteriesFigure(t.batteriesFigure),
+          figurePlacement: 'beside',
+        },
         {
           heading: t.indicatorsHeading,
           content: t.indicatorsBody,
+          figure: indicatorsFigure(t.indicatorsFigure, t.lit, t.unlit),
+          figurePlacement: 'beside',
           table: {
             headers: ['', '', '', ''],
             rows: inRows(INDICATOR_LABELS, 4),

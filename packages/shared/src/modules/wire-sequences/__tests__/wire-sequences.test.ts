@@ -419,11 +419,15 @@ describe('isWireSequencesAction', () => {
 // ---- manual ↔ solver share the constant (Task 7) ----------------------------
 
 describe('getWireSequencesManualPages — renders exactly CUT_RULES (no divergence)', () => {
-  it('one chapter with exactly the three colour tables', () => {
+  it('one chapter with one rule table: a column per wire colour', () => {
     const pages = getWireSequencesManualPages();
     expect(pages).toHaveLength(1);
     expect(pages[0].chapterId).toBe(WIRE_SEQUENCES_MODULE_ID);
-    expect(pages[0].sections.filter((s) => s.table)).toHaveLength(WIRE_SEQ_COLORS.length);
+    const tables = pages[0].sections.filter((s) => s.table);
+    expect(tables).toHaveLength(1);
+    expect(tables[0].table!.headers.slice(1)).toEqual(
+      WIRE_SEQ_COLORS.map((color) => `${color[0].toUpperCase()}${color.slice(1)} wire`),
+    );
   });
 
   it('warns against switching panels early, in every locale', () => {
@@ -433,16 +437,14 @@ describe('getWireSequencesManualPages — renders exactly CUT_RULES (no divergen
     expect(text('zh')).toContain('过早切换会记一次失误');
   });
 
-  it('each colour table reconstructs CUT_RULES cell-for-cell', () => {
+  it('each colour column reconstructs CUT_RULES cell-for-cell', () => {
     const [page] = getWireSequencesManualPages();
     const format = (cell: ReadonlyArray<string>): string =>
       cell.length <= 1 ? cell[0] : cell.length === 2 ? `${cell[0]} or ${cell[1]}` : `${cell.slice(0, -1).join(', ')} or ${cell[cell.length - 1]}`;
-    for (const color of WIRE_SEQ_COLORS) {
-      const heading = `${color[0].toUpperCase()}${color.slice(1)} wire occurrences`;
-      const section = page.sections.find((s) => s.heading === heading);
-      expect(section?.table).toBeDefined();
-      const answers = section!.table!.rows.map((r) => r[1]);
+    const table = page.sections.find((s) => s.table)!.table!;
+    WIRE_SEQ_COLORS.forEach((color, i) => {
+      const answers = table.rows.map((r) => r[i + 1]);
       expect(answers).toEqual(CUT_RULES[color].map(format));
-    }
+    });
   });
 });

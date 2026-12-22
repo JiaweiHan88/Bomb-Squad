@@ -13,10 +13,10 @@ describe('PageRenderer Venn branch', () => {
   const venn = getComplicatedWiresVenn();
 
   it('draws four outlines and a letter in each of the 16 regions', () => {
-    const { container, getByRole } = render(<PageRenderer page={getComplicatedWiresManualPages()[0]!} />);
+    const { container } = render(<PageRenderer page={getComplicatedWiresManualPages()[0]!} />);
     const figure = container.querySelector('[data-testid="venn"]')!;
     expect(figure).not.toBeNull();
-    expect(getByRole('img').getAttribute('aria-label')).toBe(venn.description);
+    expect(figure.querySelector('svg[role="img"]')!.getAttribute('aria-label')).toBe(venn.description);
     expect(figure.querySelectorAll('ellipse')).toHaveLength(4);
     const letters = Array.from(figure.querySelectorAll('svg > text')).map((t) => t.textContent);
     expect(letters).toEqual(venn.regions.map((r) => r.text));

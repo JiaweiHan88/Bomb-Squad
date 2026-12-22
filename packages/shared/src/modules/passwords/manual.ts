@@ -1,5 +1,6 @@
 import type { Locale, ManualPage } from '../../types/index.js';
 import { PASSWORDS_MODULE_ID, PASSWORD_WORDS } from './types.js';
+import { passwordsSketch } from './sketch.js';
 
 /** Words per row when laying the 35-word list into a table. */
 const WORDS_PER_ROW = 5;
@@ -8,19 +9,24 @@ const WORDS_PER_ROW = 5;
 const TEXT = {
   en: {
     title: 'Passwords',
-    intro:
-      'The module is five letter columns. Cycle each column up or down ' +
-      'until the five visible letters spell one of the valid words below, ' +
-      'then press SUBMIT. A wrong word records a strike; the columns keep ' +
-      'their letters so you can keep trying.',
+    sketch: 'Sketch of the Passwords module',
+    intro: 'Five letters in a display, each with an arrow button above and below it, and a SUBMIT button.',
+    points: [
+      'The arrows step each letter through its own short list of letters.',
+      'Set the five letters to spell one of the words below, then press SUBMIT.',
+      'A wrong word is a strike. The letters stay where they are.',
+    ],
     header: 'Valid words',
   },
   zh: {
     title: '密码 (Passwords)',
-    intro:
-      '模块由五个字母列组成。上下滚动每一列，直到可见的五个字母拼出下面某个' +
-      '有效单词，然后按下 SUBMIT。拼错会记一次失误(strike)，但各列会保留当前' +
-      '字母，可以继续尝试。',
+    sketch: '密码模块示意图',
+    intro: '显示屏上有五个字母，每个字母的上方和下方各有一个箭头按钮，另有一个 SUBMIT 按钮。',
+    points: [
+      '箭头让对应的字母在它自己的一小组字母中循环。',
+      '把五个字母拼成下面的某个单词，然后按下 SUBMIT。',
+      '拼错会记一次失误(strike)，各字母保持不变。',
+    ],
     header: '有效单词',
   },
 } as const;
@@ -44,9 +50,11 @@ export function getPasswordsManualPages(locale: Locale = 'en'): ManualPage[] {
     {
       chapterId: PASSWORDS_MODULE_ID,
       chapterTitle: t.title,
+      sketch: passwordsSketch(t.sketch),
       sections: [
         {
           content: t.intro,
+          bullets: [...t.points],
           table: {
             headers: [t.header, '', '', '', ''],
             rows,

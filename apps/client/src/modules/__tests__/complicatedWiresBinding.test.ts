@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { flattenManualSections } from '@bomb-squad/shared';
 import { COMPLICATED_WIRES_MODULE_ID } from '@bomb-squad/shared';
 import { COMPLICATED_WIRES_MODULE, SANDBOX_MODULES } from '../index.js';
 import { getModuleRenderer } from '../registry.js';
@@ -21,7 +22,7 @@ describe('complicated-wires client binding', () => {
     const pages = COMPLICATED_WIRES_MODULE.getManualPages();
     expect(pages[0].chapterId).toBe(COMPLICATED_WIRES_MODULE_ID);
     // Legend (5 codes) + the 16-region Venn diagram.
-    const venn = pages[0].sections.find((s) => s.venn !== undefined)?.venn;
+    const venn = flattenManualSections(pages[0].sections).find((s) => s.venn !== undefined)?.venn;
     expect(venn?.regions).toHaveLength(16);
   });
 

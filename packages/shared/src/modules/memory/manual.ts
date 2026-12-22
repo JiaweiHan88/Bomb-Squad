@@ -1,22 +1,26 @@
 import type { Locale, ManualPage, ManualSection } from '../../types/index.js';
 import { MEMORY_MODULE_ID, MEMORY_DIGITS, type MemoryDigit } from './types.js';
 import { MEMORY_RULES, type MemoryInstruction, type MemoryStageRules } from './solve.js';
+import { memoryPositionsFigure, memorySketch } from './sketch.js';
 
 /** Locale-keyed prose. The Display digits (row values) are locale-invariant; the
  *  action sentences translate but keep their literal position/label tokens. */
 const TEXT = {
   en: {
     title: 'Memory',
+    sketch: 'Sketch of the Memory module',
     intro:
-      'The module has five stages. Each stage shows a large display number ' +
-      'and four buttons, each labelled 1–4. Button positions are numbered ' +
-      'left to right (position 1 is leftmost). Press the correct button to ' +
-      'advance to the next stage; complete all five stages to disarm.',
-    intro2:
-      'Pressing an incorrect button records a strike AND resets the module ' +
-      'all the way back to stage 1 — you must repeat the whole sequence. So ' +
-      'track BOTH the position you press and the label on that button: later ' +
-      'stages refer back to earlier presses by position or by label.',
+      'A display shows one large number. Below it is a row of four buttons, ' +
+      'each printed with a number from 1 to 4.',
+    points: [
+      'There are five stages. Press the correct button to reach the next one; finish all five to disarm.',
+      'POSITION is where a button sits, counted from the left. LABEL is the number printed on it. They are rarely the same.',
+      'Later stages refer back to earlier presses, so note both the position and the label every time.',
+      'A wrong press is a strike and sends the module back to stage 1.',
+    ],
+    figure: 'Four buttons labelled 3, 1, 2, 4 in positions 1 to 4, counted from the left',
+    positionWord: 'position',
+    labelWord: 'label',
     stage: (n: number) => `Stage ${n}`,
     displayHeaders: ['Display', 'Action'],
     remember: {
@@ -40,14 +44,17 @@ const TEXT = {
   },
   zh: {
     title: '记忆 (Memory)',
-    intro:
-      '模块有五个阶段。每个阶段会显示一个大的显示数字和四个按钮，按钮上分别标着' +
-      '1–4。按钮「位置」从左到右编号（位置 1 在最左）。按下正确的按钮进入下一' +
-      '阶段；完成全部五个阶段即可拆除。',
-    intro2:
-      '按错按钮会记一次失误(strike)，并且把模块「一路重置回第 1 阶段」——你必须' +
-      '重做整个序列。因此要同时记住你按下的「位置」和该按钮上的「标签」：后面的' +
-      '阶段会按位置或按标签回溯到前面的按压。',
+    sketch: '记忆模块示意图',
+    intro: '显示屏上有一个大数字。下方是一排四个按钮，每个按钮上印着 1 到 4 中的一个数字。',
+    points: [
+      '共有五个阶段。按下正确的按钮进入下一阶段；完成全部五个阶段即可拆除。',
+      '「位置」是按钮所在的位置，从左数起。「标签」是按钮上印的数字。两者通常并不相同。',
+      '后面的阶段会回溯到前面的按压，所以每次都要同时记下位置和标签。',
+      '按错会记一次失误(strike)，并把模块重置回第 1 阶段。',
+    ],
+    figure: '四个按钮，标签依次为 3、1、2、4，位置从左数起为 1 到 4',
+    positionWord: '位置',
+    labelWord: '标签',
     stage: (n: number) => `第 ${n} 阶段`,
     displayHeaders: ['显示', '操作'],
     remember: {
@@ -71,6 +78,16 @@ const TEXT = {
   },
 } as const;
 
+/** Lays sections out two to a row (ManualSection.columns); an odd one out keeps a full row. */
+function inPairs(sections: ManualSection[]): ManualSection[] {
+  const rows: ManualSection[] = [];
+  for (let i = 0; i < sections.length; i += 2) {
+    const pair = sections.slice(i, i + 2);
+    rows.push(pair.length === 2 ? { content: '', columns: pair } : pair[0]!);
+  }
+  return rows;
+}
+
 /**
  * Structured manual content — NEVER raw HTML or untyped JSX (project rule). All
  * five stage tables render from MEMORY_RULES, the exact constant solveMemory()
@@ -93,10 +110,16 @@ export function getMemoryManualPages(locale: Locale = 'en'): ManualPage[] {
     {
       chapterId: MEMORY_MODULE_ID,
       chapterTitle: t.title,
+      sketch: memorySketch(t.sketch),
       sections: [
-        { content: t.intro },
-        { content: t.intro2 },
-        ...MEMORY_RULES.map((rules, i) => stageSection(i + 1, rules)),
+        {
+          content: t.intro,
+          bullets: [...t.points],
+          figure: memoryPositionsFigure(t.figure, t.positionWord, t.labelWord),
+        },
+        // Two stages to a row, so a later stage and the earlier one it
+        // refers back to are on screen together.
+        ...inPairs(MEMORY_RULES.map((rules, i) => stageSection(i + 1, rules))),
       ],
     },
   ];

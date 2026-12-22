@@ -14,6 +14,7 @@ import { generateMemory } from '../generate.js';
 import { MEMORY_RULES, solveMemory, type MemoryInstruction, type MemoryStageRules } from '../solve.js';
 import { memoryReducer } from '../reducer.js';
 import { getMemoryManualPages } from '../manual.js';
+import { flattenManualSections } from '../../../manual/sections.js';
 
 /** ctx is unused by Memory, but generate() requires the signature. */
 const CTX: BombContext = {
@@ -348,7 +349,7 @@ describe('getMemoryManualPages — renders the same constant the solver reads', 
       }
     };
     for (let s = 0; s < MEMORY_STAGE_COUNT; s++) {
-      const section = pages[0].sections.find((sec) => sec.heading === `Stage ${s + 1}`);
+      const section = flattenManualSections(pages[0].sections).find((sec) => sec.heading === `Stage ${s + 1}`);
       expect(section?.table).toBeDefined();
       const rows = section!.table!.rows;
       for (const d of MEMORY_DIGITS) {
@@ -367,7 +368,7 @@ describe('getMemoryManualPages — renders the same constant the solver reads', 
         ['en', `Stage ${s}`, 'position', 'label'],
         ['zh', `第 ${s} 阶段`, '位置', '标签'],
       ] as const) {
-        const hint = getMemoryManualPages(locale)[0].sections.find((sec) => sec.heading === heading)!.content;
+        const hint = flattenManualSections(getMemoryManualPages(locale)[0].sections).find((sec) => sec.heading === heading)!.content;
         expect(hint.includes(position)).toBe(needs('samePosition'));
         expect(hint.includes(label)).toBe(needs('sameLabel'));
       }

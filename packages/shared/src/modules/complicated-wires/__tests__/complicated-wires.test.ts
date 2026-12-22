@@ -19,6 +19,7 @@ import {
 import { complicatedWiresReducer } from '../reducer.js';
 import { getComplicatedWiresManualPages } from '../manual.js';
 import { insideCwVennEllipse } from '../venn.js';
+import { flattenManualSections } from '../../../manual/sections.js';
 
 /** Serial ends in 4 → last digit EVEN; no Parallel port; 2 batteries. */
 const EVEN_CTX: BombContext = {
@@ -329,7 +330,7 @@ describe('isComplicatedWiresAction', () => {
 
 describe('getComplicatedWiresManualPages — renders the same constant the solver reads', () => {
   const pages = getComplicatedWiresManualPages();
-  const sections = pages[0].sections;
+  const sections = flattenManualSections(pages[0].sections);
   const venn = sections.find((s) => s.venn !== undefined)?.venn;
 
   it('is a single complicated-wires chapter with a legend and a 16-region Venn diagram', () => {
@@ -403,7 +404,7 @@ describe('getComplicatedWiresManualPages — renders the same constant the solve
   });
 
   it('translates names and readings in zh but keeps the code letters', () => {
-    const zh = getComplicatedWiresManualPages('zh')[0]!.sections.find((s) => s.venn)!.venn!;
+    const zh = flattenManualSections(getComplicatedWiresManualPages('zh')[0]!.sections).find((s) => s.venn)!.venn!;
     expect(zh.sets[0]!.label).toBe('红条纹');
     expect(zh.regions.map((r) => r.text)).toEqual(venn!.regions.map((r) => r.text));
   });

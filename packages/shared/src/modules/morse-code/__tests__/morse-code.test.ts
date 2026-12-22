@@ -13,6 +13,7 @@ import { generateMorseCode } from '../generate.js';
 import { MORSE_ALPHABET, MORSE_TABLE, morsePatternForWord, correctFreqIndex } from '../solve.js';
 import { morseCodeReducer } from '../reducer.js';
 import { getMorseCodeManualPages } from '../manual.js';
+import { flattenManualSections } from '../../../manual/sections.js';
 
 /** ctx is unused by Morse Code, but generate() requires the signature. */
 const CTX: BombContext = {
@@ -353,7 +354,7 @@ describe('getMorseCodeManualPages — renders the same constants the solver read
   });
 
   it('renders the alphabet chart FROM MORSE_ALPHABET (compact 2-pair layout)', () => {
-    const chart = pages[0].sections.find((s) => s.table?.headers[0] === 'Character');
+    const chart = flattenManualSections(pages[0].sections).find((s) => s.table?.headers[0] === 'Character');
     expect(chart?.table).toBeDefined();
     // Two character/code column pairs → 18 rows for the 36 entries.
     expect(chart!.table!.headers).toEqual(['Character', 'Code', 'Character', 'Code']);
@@ -370,10 +371,12 @@ describe('getMorseCodeManualPages — renders the same constants the solver read
       }
     }
     expect(seen.size).toBe(36);
+    // Both Code columns are flagged for the viewer to draw as dots and dashes.
+    expect(chart!.table!.morseColumns).toEqual([1, 3]);
   });
 
   it('renders the word→frequency table FROM MORSE_TABLE via formatMorseFrequency', () => {
-    const freq = pages[0].sections.find((s) => s.table?.headers[0] === 'If the word is');
+    const freq = flattenManualSections(pages[0].sections).find((s) => s.table?.headers[0] === 'If the word is');
     expect(freq?.table).toBeDefined();
     expect(freq!.table!.rows).toHaveLength(16);
     for (const [word, display] of freq!.table!.rows) {

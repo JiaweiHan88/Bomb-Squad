@@ -11,7 +11,7 @@ import PageRenderer from '../PageRenderer.js';
  */
 describe('PageRenderer symbol-grid branch', () => {
   it('draws the Keypads columns as 6 × 7 labelled SVG symbols', () => {
-    const { container, getAllByRole } = render(<PageRenderer page={getKeypadsManualPages()[0]} />);
+    const { container } = render(<PageRenderer page={getKeypadsManualPages()[0]} />);
     const grid = container.querySelector('[data-testid="symbol-grid"]')!;
     expect(grid).not.toBeNull();
     expect(grid.querySelectorAll('th')).toHaveLength(6);
@@ -20,7 +20,8 @@ describe('PageRenderer symbol-grid branch', () => {
     // Column 1 top-to-bottom, read back from the accessible names.
     const col0 = Array.from(rows).map((tr) => tr.querySelector('svg')!.getAttribute('aria-label'));
     expect(col0).toEqual(KEYPAD_COLUMNS[0].map((id) => KEYPAD_SYMBOL_ART[id].label));
-    expect(getAllByRole('img')).toHaveLength(42);
+    // 6 × 7 symbols in the grid (the page's module sketch is a separate drawing).
+    expect(grid.querySelectorAll('svg[role="img"]')).toHaveLength(42);
   });
 
   it('draws strokes unfilled and fills solid, from the section data', () => {

@@ -174,8 +174,8 @@ export default function Preparation() {
 
   // Experts and Spectators browse the full manual during prep (EXPERIENCE.md).
   return (
-    <div className="flex flex-1 flex-col">
-      <p className="px-8 pt-4 text-sm text-ink-muted">{PREP_MANUAL_LINE}</p>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <p className="flex-none px-8 pt-4 text-sm text-ink-muted">{PREP_MANUAL_LINE}</p>
       <ManualViewer chapters={chapters} />
     </div>
   );

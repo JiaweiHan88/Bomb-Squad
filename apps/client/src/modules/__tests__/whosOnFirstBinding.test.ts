@@ -20,9 +20,11 @@ describe('whos-on-first client binding', () => {
     expect(typeof WHOS_ON_FIRST_MODULE.reduce).toBe('function');
     const pages = WHOS_ON_FIRST_MODULE.getManualPages();
     expect(pages[0].chapterId).toBe(WHOS_ON_FIRST_MODULE_ID);
-    // both canonical tables render (Step 1 = 28 display rows, Step 2 = 28 labels)
-    expect(pages[0].sections[0].table?.rows).toHaveLength(Object.keys(DISPLAY_POSITIONS).length);
-    expect(pages[0].sections[1].table?.rows).toHaveLength(Object.keys(LABEL_PRIORITIES).length);
+    // both canonical lookups render (Step 1 = 28 display diagrams, Step 2 = 28 label rows)
+    const step1 = pages[0].sections.find((s) => s.positionGrid !== undefined)?.positionGrid;
+    const step2 = pages[0].sections.find((s) => s.table !== undefined)?.table;
+    expect(step1?.entries).toHaveLength(Object.keys(DISPLAY_POSITIONS).length);
+    expect(step2?.rows).toHaveLength(Object.keys(LABEL_PRIORITIES).length);
   });
 
   it('is listed for the sandbox picker', () => {

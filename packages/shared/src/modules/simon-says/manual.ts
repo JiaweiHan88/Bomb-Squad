@@ -1,80 +1,72 @@
 import type { Locale, ManualPage, ManualSection } from '../../types/index.js';
-import { SIMON_SAYS_MODULE_ID, SIMON_COLORS, SIMON_COLOR_LABELS, type SimonColor } from './types.js';
-import { SIMON_TABLES, type SimonRow, type SimonStrikeRow } from './solve.js';
+import { SIMON_SAYS_MODULE_ID, SIMON_COLORS, type SimonColor } from './types.js';
+import { SIMON_TABLES, type SimonStrikeRow } from './solve.js';
+import { simonSaysSketch } from './sketch.js';
 
-/** Locale-keyed prose. Translation-table row values (colour names) and letter
- *  labels are locale-invariant. */
+/** Locale-keyed prose. Translation-table cell values (colour names) are
+ *  locale-invariant: the Defuser names flashes in English colour words. */
 const TEXT = {
   en: {
     title: 'Simon Says',
+    sketch: 'Sketch of the Simon Says module',
     intro:
-      'The module flashes a growing sequence of coloured buttons. Translate ' +
-      'each flash to the colour you must press using the correct table below, ' +
-      'then press them in order. Enter the whole sequence correctly and it ' +
-      'grows by one flash; complete the final flash (three to five in all) to ' +
-      'disarm. A wrong press ' +
-      'is a strike and the sequence replays from the start.',
-    chooseBody:
-      'Choose the table by the serial number: use Table A if the serial ' +
-      'CONTAINS a vowel (A, E, I, O, U), otherwise Table B. Within that table, ' +
-      'read the row for the current number of strikes on the bomb (0, 1 or 2) ' +
-      '— the mapping changes as you accumulate strikes.',
-    tableAHeading: 'Table A — serial contains a vowel',
-    tableBHeading: 'Table B — serial has no vowel',
-    strikeHeadings: { 0: 'No strikes', 1: '1 strike', 2: '2 strikes' },
-    rowHeaders: ['Flashed', 'Press'],
-    tableALabel: 'Table A',
-    tableBLabel: 'Table B',
-    confirmHeading: 'Confirming colours',
-    confirmBody:
-      'Every button carries a printed letter label, so colour is never the ' +
-      'only signal. If a colour is in doubt, have the Defuser read the letter ' +
-      'aloud.',
-    confirmHeaders: ['Label', 'Colour'],
+      'Four coloured buttons in a diamond. They flash a sequence that grows ' +
+      'by one flash each round.',
+    points: [
+      'For each flash, look up the colour to PRESS in the tables below, then press them in the same order.',
+      'Use the first table if the serial number contains a vowel (A, E, I, O, U), otherwise the second.',
+      'Use the row for the number of strikes on the bomb right now. The answers change with every strike.',
+      'Three to five rounds disarm the module. A wrong press is a strike, and the sequence replays from the start.',
+    ],
+    tableAHeading: 'Serial number contains a vowel',
+    tableBHeading: 'Serial number has no vowel',
+    strikeLabels: { 0: 'No strikes', 1: '1 strike', 2: '2 strikes' },
+    flashHeader: (color: string) => `${color} flash`,
+    pressLabel: 'Press',
   },
   zh: {
     title: '西蒙说 (Simon Says)',
-    intro:
-      '模块会闪烁一段不断变长的彩色按钮序列。用下面正确的表格把每一次闪烁' +
-      '「翻译」成你应当按下的颜色，然后按顺序依次按下。整段序列输入正确后它会' +
-      '增加一次闪烁；完成最后一次闪烁（共三到五次）即可拆除。按错会记一次失误(strike)，' +
-      '序列从头重放。',
-    chooseBody:
-      '根据序列号选择表格：若序列号「含有」元音字母（A、E、I、O、U）用表 A，' +
-      '否则用表 B。在该表内，读取对应当前炸弹失误次数（0、1 或 2）的那一行' +
-      '——映射会随着失误累积而改变。',
-    tableAHeading: '表 A — 序列号含元音',
-    tableBHeading: '表 B — 序列号不含元音',
-    strikeHeadings: { 0: '0 次失误', 1: '1 次失误', 2: '2 次失误' },
-    rowHeaders: ['闪烁', '按下'],
-    tableALabel: '表 A',
-    tableBLabel: '表 B',
-    confirmHeading: '确认颜色',
-    confirmBody:
-      '每个按钮都印有一个字母标签，因此颜色绝不是唯一的判断依据。若某个颜色' +
-      '难以辨认，让拆弹手读出对应的字母。',
-    confirmHeaders: ['字母', '颜色'],
+    sketch: '西蒙说模块示意图',
+    intro: '四个彩色按钮排成菱形。它们闪出一段序列，每一轮多一次闪烁。',
+    points: [
+      '对每一次闪烁，在下面的表格中查出应当「按下」的颜色，然后按同样的顺序依次按下。',
+      '序列号含有元音字母（A、E、I、O、U）用第一张表，否则用第二张表。',
+      '读取对应炸弹当前失误次数的那一行。每多一次失误，答案都会改变。',
+      '完成三到五轮即可拆除。按错会记一次失误(strike)，序列从头重放。',
+    ],
+    tableAHeading: '序列号含元音',
+    tableBHeading: '序列号不含元音',
+    strikeLabels: { 0: '0 次失误', 1: '1 次失误', 2: '2 次失误' },
+    flashHeader: (color: string) => `${color} 闪烁`,
+    pressLabel: '按下',
   },
 } as const;
 
 const capitalize = (word: string): string => word[0].toUpperCase() + word.slice(1);
 
+const STRIKE_ROWS: readonly SimonStrikeRow[] = [0, 1, 2];
+
 /**
  * Structured manual content — NEVER raw HTML or untyped JSX (project rule). Both
  * translation tables render from SIMON_TABLES, the exact constant simonTranslate()
  * reads: the Expert's manual and the solver that judges the press cannot diverge.
+ *
+ * Each table is one matrix: a column per flashed colour (SIMON_COLORS order), a
+ * row per strike count, the cell the colour to press.
  */
 export function getSimonSaysManualPages(locale: Locale = 'en'): ManualPage[] {
   const t = TEXT[locale];
-  const strikeRows: SimonStrikeRow[] = [0, 1, 2];
 
-  /** One "flashed → press" table for a given strike row, columns in SIMON_COLORS order. */
-  const rowSection = (heading: string, row: SimonRow): ManualSection => ({
+  const matrix = (heading: string, table: 'A' | 'B'): ManualSection => ({
     heading,
     content: '',
     table: {
-      headers: [...t.rowHeaders],
-      rows: SIMON_COLORS.map((flash: SimonColor) => [capitalize(flash), capitalize(row[flash])]),
+      headers: [t.pressLabel, ...SIMON_COLORS.map((flash: SimonColor) => t.flashHeader(capitalize(flash)))],
+      rows: STRIKE_ROWS.map((strikes) => [
+        t.strikeLabels[strikes],
+        ...SIMON_COLORS.map((flash: SimonColor) => capitalize(SIMON_TABLES[table][strikes][flash])),
+      ]),
+      evenColumns: true,
     },
   });
 
@@ -82,31 +74,14 @@ export function getSimonSaysManualPages(locale: Locale = 'en'): ManualPage[] {
     {
       chapterId: SIMON_SAYS_MODULE_ID,
       chapterTitle: t.title,
+      sketch: simonSaysSketch(t.sketch),
       sections: [
         {
           content: t.intro,
+          bullets: [...t.points],
         },
-        {
-          content: t.chooseBody,
-        },
-        {
-          heading: t.tableAHeading,
-          content: '',
-        },
-        ...strikeRows.map((s) => rowSection(`${t.tableALabel} · ${t.strikeHeadings[s]}`, SIMON_TABLES.A[s])),
-        {
-          heading: t.tableBHeading,
-          content: '',
-        },
-        ...strikeRows.map((s) => rowSection(`${t.tableBLabel} · ${t.strikeHeadings[s]}`, SIMON_TABLES.B[s])),
-        {
-          heading: t.confirmHeading,
-          content: t.confirmBody,
-          table: {
-            headers: [...t.confirmHeaders],
-            rows: SIMON_COLORS.map((color) => [SIMON_COLOR_LABELS[color], capitalize(color)]),
-          },
-        },
+        matrix(t.tableAHeading, 'A'),
+        matrix(t.tableBHeading, 'B'),
       ],
     },
   ];

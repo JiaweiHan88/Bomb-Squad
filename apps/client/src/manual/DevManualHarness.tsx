@@ -12,5 +12,10 @@ import { DEV_MANUAL_PAGES } from './devManualFixtures.js';
  */
 export default function DevManualHarness() {
   const chapters = useMemo(() => buildChapters(DEV_MANUAL_PAGES), []);
-  return <ManualViewer chapters={chapters} />;
+  // No AppShell on a dev route: give the viewer the window to fill.
+  return (
+    <div className="flex h-dvh flex-col">
+      <ManualViewer chapters={chapters} />
+    </div>
+  );
 }

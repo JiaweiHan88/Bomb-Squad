@@ -6,6 +6,8 @@ import {
   type WireSeqColor,
 } from './types.js';
 
+import { wireSequencesSketch } from './sketch.js';
+
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
 /** Locale-keyed prose. Answer cells (connection letters), ordinals and colour
@@ -13,22 +15,19 @@ const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 const TEXT = {
   en: {
     title: 'Wire Sequences',
-    colorHeadings: {
-      red: 'Red wire occurrences',
-      blue: 'Blue wire occurrences',
-      black: 'Black wire occurrences',
-    },
-    ruleHeaders: ['Occurrence', 'Cut if connected to'],
+    sketch: 'Sketch of the Wire Sequences module',
+    colorHeaders: { red: 'Red wire', blue: 'Blue wire', black: 'Black wire' },
+    occurrenceHeader: 'Occurrence',
+    tableHeading: 'Cut the wire if it is connected to',
     intro:
-      'Four panels of wires (nine wires at most in all), only one visible at a time. Switch panels ' +
-      'with the up (previous) and down (next) buttons. Each wire runs from a ' +
-      'number on the left to a letter on the right. Wires can cross, so trace ' +
-      'each one to find its letter. Wire occurrences are ' +
-      'CUMULATIVE across ALL panels: for each wire, count how many wires of ' +
-      'its colour have appeared so far in number order (1 to 3, panel ' +
-      'by panel — this wire included), then cut it only if its connection ' +
-      'letter is listed for that colour and occurrence below. A severed wire ' +
-      'cannot be un-cut.',
+      'Wires run from the numbers 1 to 3 on the left to the letters A to C ' +
+      'on the right. Four panels, shown one at a time; nine wires at most.',
+    points: [
+      'Wires can cross: follow each one to its letter.',
+      'Work in number order, 1 to 3, panel by panel. The down button shows the next panel, the up button the previous one.',
+      'A wire\'s occurrence is how many wires of its colour have appeared so far across ALL panels, itself included.',
+      'Cut it only if its letter is listed below for that colour and occurrence. A severed wire cannot be un-cut.',
+    ],
     warning:
       'Do not switch to the next panel until you are sure that you have cut ' +
       'all necessary wires on the current panel. Moving on too early is a strike.',
@@ -37,20 +36,19 @@ const TEXT = {
   },
   zh: {
     title: '线序 (Wire Sequences)',
-    colorHeadings: {
-      red: '红线出现次数',
-      blue: '蓝线出现次数',
-      black: '黑线出现次数',
-    },
-    ruleHeaders: ['第几次出现', '当连接到以下端子时剪断'],
+    sketch: '线序模块示意图',
+    colorHeaders: { red: '红线 Red', blue: '蓝线 Blue', black: '黑线 Black' },
+    occurrenceHeader: '第几次出现',
+    tableHeading: '当导线连接到以下字母时剪断',
     intro:
-      '模块有四块线板（导线合计最多九根），每次只显示一块。用向上（上一块）和向下（下一块）按钮' +
-      '切换线板。每根导线从左侧的数字端子连到右侧的字母端子。导线可能交叉，' +
-      '请沿着每根导线找到它连接的字母。' +
-      '导线的「出现次数」在所有线板间是累计的：对每根导线，按数字' +
-      '顺序（从 1 到 3、逐块线板，包含当前这根）数出到目前为止该颜色已出现过' +
-      '多少根，然后仅当它的连接端子字母列在下表对应颜色与出现次数的行中时才' +
-      '剪断。剪断的导线无法复原。',
+      '导线从左侧的数字 1 到 3 连到右侧的字母 A 到 C。共有四块线板，每次只显示一块；' +
+      '导线合计最多九根。',
+    points: [
+      '导线可能交叉：沿着每根导线找到它连接的字母。',
+      '按数字顺序处理，从 1 到 3，逐块线板进行。向下按钮显示下一块线板，向上按钮显示上一块。',
+      '一根导线的「出现次数」是到目前为止在「所有」线板上该颜色已出现过的根数（包含它自己）。',
+      '仅当它的字母列在下表对应颜色与出现次数的格中时才剪断。剪断的导线无法复原。',
+    ],
     warning:
       '在确定已剪断当前线板上所有需要剪断的导线之前，不要切换到下一块线板。' +
       '过早切换会记一次失误。',
@@ -61,13 +59,12 @@ const TEXT = {
 
 /**
  * Structured manual content — NEVER raw HTML or untyped JSX (project rule). The
- * three colour tables render from the exact CUT_RULES constant the reducer
- * reads, so the manual the Expert reads and the logic that judges a cut cannot
- * diverge (the manual test asserts the tables reconstruct CUT_RULES exactly).
+ * rule table renders from the exact CUT_RULES constant the reducer reads, so
+ * the manual the Expert reads and the logic that judges a cut cannot diverge
+ * (the manual test asserts the table reconstructs CUT_RULES exactly).
  *
- * The shared PageRenderer right-aligns the LAST cell of every row (its
- * action/answer column). "Cut if connected to" is naturally that last cell here,
- * so — unlike keypads' symmetric grid — no trailing spacer column is needed.
+ * The three colours sit side by side in ONE table — nine rows on screen at
+ * once instead of three stacked tables to scroll between mid-count.
  */
 export function getWireSequencesManualPages(locale: Locale = 'en'): ManualPage[] {
   const t = TEXT[locale];
@@ -79,27 +76,35 @@ export function getWireSequencesManualPages(locale: Locale = 'en'): ManualPage[]
     return t.orList(letters.slice(0, -1), letters[letters.length - 1]!);
   };
 
-  const colorSections: ManualSection[] = WIRE_SEQ_COLORS.map((color: WireSeqColor) => ({
-    heading: t.colorHeadings[color],
+  // One table, a column per wire colour: the row is the occurrence, the cell
+  // the letters that mean "cut". Every cell comes from CUT_RULES.
+  const rulesSection: ManualSection = {
+    heading: t.tableHeading,
     content: '',
     table: {
-      headers: [...t.ruleHeaders],
-      rows: CUT_RULES[color].map((letters, i) => [ORDINALS[i], formatLetters(letters)]),
+      headers: [t.occurrenceHeader, ...WIRE_SEQ_COLORS.map((color: WireSeqColor) => t.colorHeaders[color])],
+      rows: ORDINALS.map((ordinal, i) => [
+        ordinal,
+        ...WIRE_SEQ_COLORS.map((color: WireSeqColor) => formatLetters(CUT_RULES[color][i] ?? [])),
+      ]),
+      evenColumns: true,
     },
-  }));
+  };
 
   return [
     {
       chapterId: WIRE_SEQUENCES_MODULE_ID,
       chapterTitle: t.title,
+      sketch: wireSequencesSketch(t.sketch),
       sections: [
         {
           content: t.intro,
+          bullets: [...t.points],
         },
         {
           content: t.warning,
         },
-        ...colorSections,
+        rulesSection,
       ],
     },
   ];

@@ -3,7 +3,6 @@ import type { BombContext, ModuleState } from '../../../types/index.js';
 import {
   SIMON_SAYS_MODULE_ID,
   SIMON_COLORS,
-  SIMON_COLOR_LABELS,
   SIMON_MAX_SEQUENCE_LENGTH,
   SIMON_MIN_SEQUENCE_LENGTH,
   isSimonSaysAction,
@@ -354,27 +353,31 @@ describe('getSimonSaysManualPages — renders the same constant the solver reads
     expect(pages[0].chapterId).toBe(SIMON_SAYS_MODULE_ID);
   });
 
-  it('every flashed→press row equals SIMON_TABLES', () => {
+  it('each strike × flash matrix equals SIMON_TABLES, cell for cell', () => {
     const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+    const headings = { A: 'Serial number contains a vowel', B: 'Serial number has no vowel' } as const;
+    const strikeLabel = { 0: 'No strikes', 1: '1 strike', 2: '2 strikes' } as const;
     for (const table of ['A', 'B'] as const) {
+      const matrix = pages[0].sections.find((sec) => sec.heading === headings[table])?.table;
+      expect(matrix).toBeDefined();
+      // One column per flashed colour, in SIMON_COLORS order, after the row-label column.
+      expect(matrix!.headers.slice(1)).toEqual(SIMON_COLORS.map((c) => `${cap(c)} flash`));
+      expect(matrix!.rows).toHaveLength(STRIKE_ROWS.length);
       for (const s of STRIKE_ROWS) {
-        const label = table === 'A' ? 'Table A' : 'Table B';
-        const heading = `${label} · ${s === 0 ? 'No strikes' : s === 1 ? '1 strike' : '2 strikes'}`;
-        const section = pages[0].sections.find((sec) => sec.heading === heading);
-        expect(section?.table).toBeDefined();
-        const rows = section!.table!.rows;
-        for (const flash of SIMON_COLORS) {
-          const row = rows.find((r) => r[0] === cap(flash));
-          expect(row?.[1]).toBe(cap(SIMON_TABLES[table][s][flash]));
-        }
+        const row = matrix!.rows.find((r) => r[0] === strikeLabel[s]);
+        expect(row).toBeDefined();
+        SIMON_COLORS.forEach((flash, i) => {
+          expect(row![i + 1]).toBe(cap(SIMON_TABLES[table][s][flash]));
+        });
       }
     }
   });
 
-  it('carries a colorblind label↔colour table', () => {
-    const confirm = pages[0].sections.find((s) => s.heading === 'Confirming colours');
-    expect(confirm?.table?.rows).toEqual(
-      SIMON_COLORS.map((c) => [SIMON_COLOR_LABELS[c], c[0].toUpperCase() + c.slice(1)]),
-    );
+  it('does not promise printed colour letters (the buttons carry none)', () => {
+    expect(pages[0].sections.some((s) => s.heading === 'Confirming colours')).toBe(false);
+  });
+
+  it('carries a sketch of the module for the chapter list', () => {
+    expect(pages[0].sketch?.shapes.length).toBeGreaterThan(0);
   });
 });

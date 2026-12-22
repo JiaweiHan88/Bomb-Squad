@@ -1,6 +1,8 @@
 import type { Locale, ManualPage } from '../../types/index.js';
 import { WHOS_ON_FIRST_MODULE_ID, DISPLAY_POSITIONS, DISPLAY_WORDS, LABEL_PRIORITIES, WOF_BUTTON_LABELS, POSITION_NAMES } from './types.js';
 
+import { whosOnFirstSketch } from './sketch.js';
+
 /** Locale-keyed prose. Row values — display words, button labels, priority-list
  *  words, position names — are the literal English tokens the Defuser reads off
  *  the bomb, so they stay identical across locales. */
@@ -8,84 +10,90 @@ const TEXT = {
   en: {
     title: "Who's on First",
     blank: '(blank)',
+    sketch: "Sketch of the Who's on First module",
+    intro: 'A display showing a word, above six buttons that each carry a word of their own.',
+    points: [
+      'Step 1: the display tells you which button to READ.',
+      'Step 2: the word on that button tells you which button to PRESS.',
+      'Three correct presses disarm the module. A wrong press is a strike and changes nothing.',
+      'Many words sound alike (YOUR / YOU\'RE / UR): spell them out.',
+    ],
     step1Heading: 'Step 1 — read the display',
     step1Body:
-      'Find the word shown on the display in the table below; it tells you ' +
-      'which button position to READ. Note the label printed on that button ' +
-      'and go to Step 2.',
-    step1Headers: ['Display', 'Button to read'],
+      'Find the word shown on the display below. The eye marks the button ' +
+      'to READ: note the word printed on it and go to Step 2.',
     step2Heading: 'Step 2 — press a button',
     step2Body:
-      'Using the label you just read, find its row below and press the FIRST ' +
-      'word in the list that appears on any of the six buttons. A correct ' +
-      'press lights a stage light and shows a new display and new buttons: ' +
-      'repeat Steps 1 and 2. The module is disarmed after three correct ' +
-      'presses. A wrong press records a strike; the display and buttons stay ' +
-      'the same, so you can try again.',
+      'Find the word you just read in the left column. Press the FIRST word ' +
+      'in its list that appears on any of the six buttons. Then repeat from ' +
+      'Step 1 with the new display.',
     step2Headers: ['Label', 'Press the first of these that appears'],
   },
   zh: {
     title: "谁在前 (Who's on First)",
     blank: '(空白)',
+    sketch: '谁在前模块示意图',
+    intro: '显示屏上有一个单词，下方是六个各印着一个单词的按钮。',
+    points: [
+      '第 1 步：显示屏告诉你要「读取」哪个按钮。',
+      '第 2 步：那个按钮上的单词告诉你要「按下」哪个按钮。',
+      '按对三次即拆除该模块。按错会记一次失误(strike)，显示屏和按钮保持不变。',
+      '很多单词读音相近（YOUR / YOU\'RE / UR）：请逐个字母拼读。',
+    ],
     step1Heading: '第 1 步 — 读取显示屏',
     step1Body:
-      '在下表中找到显示屏上显示的单词；它会告诉你要「读取」哪个按钮位置。' +
-      '记下该按钮上印着的标签词，然后进入第 2 步。（位置名称保留英文，与弹体一致。）',
-    step1Headers: ['显示', '要读取的按钮'],
+      '在下面找到显示屏上显示的单词。眼睛标出要「读取」的按钮：记下该按钮上印着的单词，' +
+      '然后进入第 2 步。（位置名称保留英文，与弹体一致。）',
     step2Heading: '第 2 步 — 按下一个按钮',
     step2Body:
-      '根据刚才读到的标签词，在下表中找到对应的行，按下列表中第一个出现在' +
-      '六个按钮任意之一上的单词。按对后会亮起一盏阶段灯，显示屏和按钮随之' +
-      '更换：重复第 1、2 步。连续按对三次即拆除该模块。按错会记一次失误' +
-      '(strike)，但显示屏和按钮保持不变，可以再试。',
+      '在左列找到刚才读到的单词。按下它的列表中「第一个」出现在六个按钮任意之一上的单词。' +
+      '然后根据新的显示屏从第 1 步重复。',
     step2Headers: ['标签', '按下下列中最先出现的一个'],
   },
 } as const;
 
 /**
  * Structured manual content — NEVER raw HTML or untyped JSX (project rule). Both
- * tables render from the exact DISPLAY_POSITIONS / LABEL_PRIORITIES constants the
+ * steps render from the exact DISPLAY_POSITIONS / LABEL_PRIORITIES constants the
  * solver reads, so the manual the Expert reads and the logic that judges a press
- * cannot diverge (the manual test reconstructs both tables from the render).
+ * cannot diverge (the manual test reconstructs both from the page data).
  *
- * Step 1: display word → the button position to READ.
+ * Step 1: display word → the button position to READ (drawn as diagrams).
  * Step 2: the read label → the priority list (press the first list word present).
  */
 export function getWhosOnFirstManualPages(locale: Locale = 'en'): ManualPage[] {
   const t = TEXT[locale];
-  // These are reference lookup tables, not action/answer tables: both columns
-  // are read left-to-right, so each table opts its last column out of the
-  // viewer's right-align rule (`rightAlignLastColumn: false`, Story TD-9) — the
-  // real columns stay left-aligned under their headers with no faked spacer.
-  // Both tables also opt OUT of colour-word emphasis (`emphasizeColorWords:
-  // false`): in the spelling-discrimination cluster (RED vs READ/REED/LEED) the
-  // colourblind floor forbids colour as a cue, so tinting only RED is a false
-  // signal — the WORD is the signal, not its ink.
 
-  // Step 1 — one row per display word: [display, position name]. The blank
-  // display renders as '(blank)'.
-  const step1Rows: string[][] = DISPLAY_WORDS.map((word) => [
-    word === '' ? t.blank : word,
-    POSITION_NAMES[DISPLAY_POSITIONS[word]],
-  ]);
+  // Step 1 — one small button-layout diagram per display word, with the
+  // button to read marked (the blank display is labelled '(blank)'). The
+  // position is also named in words under each diagram.
+  const step1Entries = DISPLAY_WORDS.map((word) => ({
+    label: word === '' ? t.blank : word,
+    cell: DISPLAY_POSITIONS[word],
+    caption: POSITION_NAMES[DISPLAY_POSITIONS[word]],
+  }));
 
-  // Step 2 — one row per button label: [label, comma-joined priority list].
+  // Step 2 — one row per button label: [label, comma-joined priority list]. A
+  // reference lookup read left to right, so the last column opts out of the
+  // viewer's right-align rule (`rightAlignLastColumn: false`, Story TD-9). It
+  // also opts OUT of colour-word emphasis: the words are the signal, never
+  // their ink.
   const step2Rows: string[][] = WOF_BUTTON_LABELS.map((label) => [label, LABEL_PRIORITIES[label].join(', ')]);
 
   return [
     {
       chapterId: WHOS_ON_FIRST_MODULE_ID,
       chapterTitle: t.title,
+      sketch: whosOnFirstSketch(t.sketch),
       sections: [
+        {
+          content: t.intro,
+          bullets: [...t.points],
+        },
         {
           heading: t.step1Heading,
           content: t.step1Body,
-          table: {
-            headers: [...t.step1Headers],
-            rows: step1Rows,
-            rightAlignLastColumn: false,
-            emphasizeColorWords: false,
-          },
+          positionGrid: { columns: 2, rows: 3, entries: step1Entries },
         },
         {
           heading: t.step2Heading,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { flattenManualSections } from '@bomb-squad/shared';
 import { MORSE_CODE_MODULE_ID } from '@bomb-squad/shared';
 import { MORSE_CODE_MODULE, SANDBOX_MODULES } from '../index.js';
 import { getModuleRenderer } from '../registry.js';
@@ -21,8 +22,9 @@ describe('morse-code client binding', () => {
     const pages = MORSE_CODE_MODULE.getManualPages();
     expect(pages[0].chapterId).toBe(MORSE_CODE_MODULE_ID);
     // Both source-of-truth tables are present: the Morse chart and the word→freq map.
-    expect(pages[0].sections.some((s) => s.table?.headers[0] === 'Character')).toBe(true);
-    expect(pages[0].sections.some((s) => s.table?.headers[0] === 'If the word is')).toBe(true);
+    const sections = flattenManualSections(pages[0].sections);
+    expect(sections.some((s) => s.table?.headers[0] === 'Character')).toBe(true);
+    expect(sections.some((s) => s.table?.headers[0] === 'If the word is')).toBe(true);
   });
 
   it('is listed for the sandbox picker', () => {

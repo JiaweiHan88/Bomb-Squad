@@ -1,19 +1,24 @@
 import type { Locale, ManualPage, ManualSection } from '../../types/index.js';
 import { MORSE_CODE_MODULE_ID, MORSE_WORDS, formatMorseFrequency, type MorseWord } from './types.js';
 import { MORSE_ALPHABET, MORSE_TABLE } from './solve.js';
+import { morseCodeSketch } from './sketch.js';
 
 /** Locale-keyed prose. Row values — morse codes, the literal words, and the
  *  response frequencies — are locale-invariant. */
 const TEXT = {
   en: {
     title: 'Morse Code',
+    sketch: 'Sketch of the Morse Code module',
     intro:
-      'A short flash is a dot; a long flash is a dash. A long gap separates ' +
-      'letters and a very long gap marks the end of the word before it loops. ' +
-      'Decode the ENTIRE word, then look up its frequency below — the lookup ' +
-      'is by whole word, NOT letter by letter. Tip: some words differ only in ' +
-      'their first letters (slick / trick / brick / flick), so use the long ' +
-      'repeat-gap to find where the word starts.',
+      'A light blinks one word in Morse code, over and over. Below it are a ' +
+      'frequency readout between two arrow buttons, and a TX button.',
+    points: [
+      'A short flash is a dot. A long flash is a dash.',
+      'A long gap separates letters. A very long gap comes before the word repeats.',
+      'Decode the WHOLE word, then find it in the frequency table.',
+      'Several words differ only in their first letter (slick / trick / brick / flick): use the very long gap to find where the word starts.',
+      'Set that frequency with the arrow buttons and press TX.',
+    ],
     alphabetHeading: 'International Morse Code',
     alphabetHeaders: ['Character', 'Code', 'Character', 'Code'],
     freqHeading: 'Word → Frequency',
@@ -21,11 +26,15 @@ const TEXT = {
   },
   zh: {
     title: '摩尔斯电码 (Morse Code)',
-    intro:
-      '短闪为「点」，长闪为「划」。较长的间隔分隔字母，非常长的间隔标志着单词' +
-      '结束、随后循环重放。先解码「整个单词」，再在下表中查其频率——查表是按' +
-      '整词进行，而非逐个字母。提示：有些单词只有开头字母不同（slick / trick /' +
-      ' brick / flick），可利用那个长的重复间隔来判断单词从哪里开始。',
+    sketch: '摩尔斯电码模块示意图',
+    intro: '一盏灯用摩尔斯电码反复闪出一个单词。下方是夹在两个箭头按钮之间的频率读数，以及一个 TX 按钮。',
+    points: [
+      '短闪为「点」，长闪为「划」。',
+      '较长的间隔分隔字母；非常长的间隔之后单词重新开始。',
+      '先解码「整个单词」，再在频率表中查找。',
+      '有些单词只有开头字母不同（slick / trick / brick / flick）：利用那个非常长的间隔判断单词从哪里开始。',
+      '用箭头按钮调到该频率，然后按下 TX。',
+    ],
     alphabetHeading: '国际摩尔斯电码',
     alphabetHeaders: ['字符', '电码', '字符', '电码'],
     freqHeading: '单词 → 频率',
@@ -37,8 +46,8 @@ const TEXT = {
  * Structured manual content — NEVER raw HTML or untyped JSX (project rule). Both
  * tables render from the SAME constants the solver reads (MORSE_ALPHABET,
  * MORSE_TABLE): the Expert's manual and the code that judges TX cannot diverge.
- * The manual system is text-only (ManualTable = headers + string[][]), so
- * dots/dashes render as '.' / '-' characters, no images.
+ * Codes are authored as '.' / '-' text; the table's `morseColumns` tells the
+ * viewer to draw them as dots and dashes.
  */
 
 /**
@@ -74,6 +83,8 @@ function alphabetTable(headers: readonly string[], heading: string): ManualSecti
       headers: [...headers],
       rows,
       rightAlignLastColumn: false,
+      // Both Code columns are drawn as dots and dashes by the viewer.
+      morseColumns: [1, 3],
     },
   };
 }
@@ -97,12 +108,17 @@ export function getMorseCodeManualPages(locale: Locale = 'en'): ManualPage[] {
     {
       chapterId: MORSE_CODE_MODULE_ID,
       chapterTitle: t.title,
+      sketch: morseCodeSketch(t.sketch),
       sections: [
         {
           content: t.intro,
+          bullets: [...t.points],
         },
-        alphabetTable(t.alphabetHeaders, t.alphabetHeading),
-        frequencyTable(t.freqHeaders, t.freqHeading),
+        // Side by side: decode a letter on the left, find the word on the right.
+        {
+          content: '',
+          columns: [alphabetTable(t.alphabetHeaders, t.alphabetHeading), frequencyTable(t.freqHeaders, t.freqHeading)],
+        },
       ],
     },
   ];
