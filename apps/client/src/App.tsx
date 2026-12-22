@@ -22,6 +22,7 @@ import SandboxHarness from './sandbox/SandboxHarness.js';
 import DevManualHarness from './manual/DevManualHarness.js';
 import DevSoundHarness from './audio/DevSoundHarness.js';
 import DevShowcaseHarness from './scenes/DevShowcaseHarness.js';
+import DevIntroHarness from './ui/DevIntroHarness.js';
 import { installDetonationWatch, useDetonationPhase } from './scenes/detonation.js';
 import { installUiSounds } from './audio/installUiSounds.js';
 import SoundControl from './ui/SoundControl.js';
@@ -120,6 +121,11 @@ export default function App() {
     window.location.pathname === '/dev/showcase' &&
     (import.meta.env.DEV || connection === 'connected');
 
+  // The new-player introduction on its own, for review — same pattern, same gap.
+  const isIntroDevRoute =
+    window.location.pathname === '/dev/intro' &&
+    (import.meta.env.DEV || connection === 'connected');
+
   // The server enters 'between-rounds' in the same tick it announces an
   // explosion. Keep the round surface up while the blast plays, then let the
   // scoreboard in (scenes/detonation.ts).
@@ -139,6 +145,8 @@ export default function App() {
         <DevManualHarness />
       ) : isSoundsDevRoute ? (
         <DevSoundHarness />
+      ) : isIntroDevRoute ? (
+        <DevIntroHarness />
       ) : connection !== 'connected' ? (
         <LoadingScreen status={CONNECTING} />
       ) : (

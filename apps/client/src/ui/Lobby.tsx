@@ -12,6 +12,7 @@ import { isVoiceEnabled } from '../voice/voiceEnabled.js';
 import RoundConfigPanel from './RoundConfigPanel.js';
 import { buildShareLink } from './shareLink.js';
 import CopyLinkButton from './CopyLinkButton.js';
+import HowToPlayButton from './HowToPlay.js';
 import {
   OPEN_PREPARATION,
   PREP_NEEDS_TEAM,
@@ -239,7 +240,12 @@ export default function Lobby() {
                 voice room. Non-blocking — a voice failure never gates the lobby.
                 Hidden while the viewer is alone: a solo player has no one to check
                 against (review decision 2026-06-15). */}
-            {isVoiceEnabled() && roster.length > 1 && <LobbyMicCheck />}
+            <div className="flex items-center gap-3">
+              {isVoiceEnabled() && roster.length > 1 && <LobbyMicCheck />}
+              {/* The new-player introduction, for every role. Lives in this row so
+                  it never pushes the roster or the pinned action bar around. */}
+              <HowToPlayButton className="cursor-pointer whitespace-nowrap rounded-md border border-ink-muted px-2.5 py-1 text-sm text-ink-muted transition-colors hover:border-ink-primary hover:text-ink-primary" />
+            </div>
           </div>
           {isFacilitator && roster.length > 1 && (
             <p className="mb-3 text-sm text-ink-muted">{LOBBY_ROTATION_HINT}</p>

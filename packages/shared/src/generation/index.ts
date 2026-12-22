@@ -14,4 +14,5 @@ export {
   SERIAL_LETTERS,
 } from './bombContext.js';
 export { generateLayout } from './layout.js';
+export { MAX_MODULE_COUNT, MIN_MODULE_COUNT, STRIKE_LIMIT } from './limits.js';
 export { generateRoundBombs } from './assembleBomb.js';

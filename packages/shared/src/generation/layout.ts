@@ -1,9 +1,7 @@
 import { makeSeededRng } from '../seeding/index.js';
 import { MODULE_GENERATORS } from '../modules/registry.js';
-
-/** RoundConfig documented module-count range; the 4.1 renderer slot layout is proven for this domain. */
-const MIN_MODULE_COUNT = 3;
-const MAX_MODULE_COUNT = 11;
+// RoundConfig documented module-count range; the 4.1 renderer slot layout is proven for this domain.
+import { MAX_MODULE_COUNT, MIN_MODULE_COUNT } from './limits.js';
 
 /**
  * Draw `moduleCount` module IDs from `pool` using makeSeededRng(templateSeed).

@@ -305,3 +305,11 @@ export const PAUSE_WAITING_READY = 'All players must be ready to resume.';
 export const PAUSE_WAITING_FACILITATOR = 'Holding the clock — waiting for the facilitator to resume.';
 export const PAUSE_READY_CTA = "I'm ready";
 export const PAUSE_READY_DONE = 'Ready — waiting for the others.';
+
+// New-player introduction ("How to Play") — opened from Landing and the Lobby.
+export const HOW_TO_PLAY = 'How to play';
+export const HOW_TO_PLAY_PROMPT = 'Never played?';
+export const INTRO_KICKER = 'Bomb Defusal Manual · Introduction';
+export const INTRO_CLOSE = 'Close';
+export const INTRO_CLOSE_HINT = 'Esc to close';
+export const INTRO_LANGUAGE = 'Introduction language';

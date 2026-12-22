@@ -3,6 +3,7 @@ import type { PlayerRole } from '@bomb-squad/shared';
 import { getSocket } from '../net/socket.js';
 import { useGameStore } from '../store/gameStore.js';
 import Button from './Button.js';
+import HowToPlayButton from './HowToPlay.js';
 import {
   CODE_LENGTH,
   EMPTY_CELLS,
@@ -30,6 +31,7 @@ import {
   JOIN_TIMEOUT,
   JOIN_NOW,
   OR_DIVIDER,
+  HOW_TO_PLAY_PROMPT,
 } from './copy.js';
 
 /** Joinable seats only — the facilitator seat is minted by SESSION_CREATE. */
@@ -176,7 +178,7 @@ export default function Landing() {
   };
 
   return (
-    <div className="flex flex-1 items-center justify-center p-8">
+    <div className="flex flex-1 flex-col items-center justify-center p-8">
       <section className="w-full max-w-lg rounded-lg bg-surface-raised p-8">
         {/* ── Join by code ─────────────────────────────────────────── */}
         <label htmlFor="join-name" className="mb-2 block text-sm font-semibold">
@@ -289,6 +291,12 @@ export default function Landing() {
           </p>
         )}
       </section>
+
+      {/* New players: the introduction, deliberately quieter than join / host. */}
+      <p className="mt-5 text-sm text-ink-muted">
+        {HOW_TO_PLAY_PROMPT}{' '}
+        <HowToPlayButton className="cursor-pointer font-semibold text-ink-primary underline decoration-ink-muted underline-offset-4 hover:decoration-ink-primary" />
+      </p>
     </div>
   );
 }
