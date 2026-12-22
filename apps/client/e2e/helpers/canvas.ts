@@ -43,7 +43,7 @@ export async function waitForMesh(page: Page, name: string): Promise<void> {
 export async function clickMesh(
   page: Page,
   name: string,
-  opts: { offset?: [number, number, number] } = {},
+  opts: { offset?: [number, number, number]; holdMs?: number } = {},
 ): Promise<void> {
   await waitForMesh(page, name);
   const point = await page.evaluate(
@@ -88,7 +88,9 @@ export async function clickMesh(
   if (point.error !== undefined || point.x === undefined || point.y === undefined) {
     throw new Error(`clickMesh(${name}): ${point.error ?? 'projection failed'}`);
   }
-  await page.mouse.click(point.x, point.y);
+  // `holdMs` keeps the pointer down that long between pointerdown and pointerup
+  // (a real press-and-hold, e.g. The Button); default is an instant click.
+  await page.mouse.click(point.x, point.y, opts.holdMs ? { delay: opts.holdMs } : undefined);
 }
 
 /** Read the authoritative bomb snapshot the client currently holds. */

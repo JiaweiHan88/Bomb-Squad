@@ -45,16 +45,18 @@ export const SIMON_COLOR_LABELS: Readonly<Record<SimonColor, string>> = {
 };
 
 /**
- * The number of flashes in the full sequence — the module solves once the
- * Defuser reproduces stage `SIMON_SEQUENCE_LENGTH` correctly. The sequence is
- * generated to this fixed length; `stage` reveals 1..length of it as the round
- * progresses.
+ * The number of flashes in the full sequence is seeded per instance, from
+ * SIMON_MIN_SEQUENCE_LENGTH to SIMON_MAX_SEQUENCE_LENGTH (3–5, as in the
+ * classic module). The module solves once the Defuser reproduces the final
+ * stage (stage === sequence.length); `stage` reveals 1..length of it as the
+ * round progresses.
  */
-export const SIMON_SEQUENCE_LENGTH = 5;
+export const SIMON_MIN_SEQUENCE_LENGTH = 3;
+export const SIMON_MAX_SEQUENCE_LENGTH = 5;
 
 export interface SimonSaysState {
   /**
-   * The full seeded flash order (length SIMON_SEQUENCE_LENGTH). These are the
+   * The full seeded flash order (3–5 flashes). These are the
    * raw flashes the Defuser sees anyway — NOT the answer. The translated press
    * is recomputed at reduce-time from `ctx` + the live strike count, so no
    * pre-computed solution is ever stored or crosses to the client (Sprint 2

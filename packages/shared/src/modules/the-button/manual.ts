@@ -15,9 +15,11 @@ const TEXT = {
     ruleHeaders: ['#', 'Condition', 'Action'],
     releaseHeading: 'Releasing a held button',
     releaseBody:
-      'When you hold the button, a coloured strip lights up on its right ' +
-      'side. Keep holding and release the button when the countdown shows ' +
-      'the matching digit in ANY position.',
+      'Holding means keeping the button down for at least half a second; ' +
+      'anything shorter counts as a press-and-release. Doing the wrong one ' +
+      'records a strike. After half a second of holding, a coloured strip ' +
+      'lights up on the right side. Keep holding and release the button ' +
+      'when the countdown shows the matching digit in ANY position.',
     releaseHeaders: ['Strip', 'Release when the timer shows'],
     releaseCell: (label: string, color: string, digit: number | string) =>
       [`${label} — ${color}`, `a ${digit} in any position`] as const,
@@ -35,8 +37,9 @@ const TEXT = {
     ruleHeaders: ['#', '条件', '操作'],
     releaseHeading: '松开按住的按钮',
     releaseBody:
-      '当你按住按钮时，其右侧会亮起一条彩色灯条。继续按住，当倒计时的任意一位' +
-      '出现对应数字时松开按钮。',
+      '「按住」指按下按钮至少半秒；更短的按压算作「按下并立即松开」。做错会记' +
+      '一次失误(strike)。按住半秒后，按钮右侧会亮起一条彩色灯条。继续按住，当' +
+      '倒计时的任意一位出现对应数字时松开按钮。',
     releaseHeaders: ['灯条', '当计时器出现以下数字时松开'],
     releaseCell: (label: string, color: string, digit: number | string) =>
       [`${label} — ${color}`, `任意一位出现 ${digit}`] as const,

@@ -24,7 +24,7 @@ import type {
   PlayerRole,
   RoundConfig,
 } from '@bomb-squad/shared';
-import { solveModule, strikeModule } from './solvers.js';
+import { solveModule, strikeModule, BOT_HOLD_MS, type BotAction, type SolveStep } from './solvers.js';
 import { displayedTimerDigits } from './timerDigits.js';
 
 // 'manual' = idle on BOMB_INIT; the dev drives the bot by hand from the control
@@ -408,9 +408,23 @@ export class BotClient {
   /** Emit each step of a strike plan against one module. */
   private async emitStrike(teamId: TeamId, index: number, plan: NonNullable<ReturnType<typeof strikeModule>>): Promise<void> {
     for (const step of plan) {
-      if (step.kind === 'emit') this.sock.emit('MODULE_INTERACT', { teamId, moduleIndex: index, action: step.action });
-      await sleep(this.pacingMs);
+      if (step.kind === 'emit') this.emitAction(teamId, index, step.action);
+      await sleep(this.pauseAfter(step));
     }
+  }
+
+  /**
+   * Emit one module action stamped with its instant `at` (this bot's estimate
+   * of the server clock — Date.now(), see timerDigits.ts). The server clamps it
+   * and measures The Button's press length from it.
+   */
+  private emitAction(teamId: TeamId, moduleIndex: number, action: BotAction): void {
+    this.sock.emit('MODULE_INTERACT', { teamId, moduleIndex, action: { ...action, at: Date.now() } });
+  }
+
+  /** Pause before the next step: the step's own `pauseMs`, else normal pacing. */
+  private pauseAfter(step: SolveStep): number {
+    return step.kind === 'emit' && step.pauseMs !== undefined ? step.pauseMs : this.pacingMs;
   }
 
   // ─── Reactive defuser loop ───────────────────────────────────────────────────
@@ -450,8 +464,8 @@ export class BotClient {
       const plan = strikeModule(modules[i]);
       if (plan === null) continue;
       for (const step of plan) {
-        if (step.kind === 'emit') this.sock.emit('MODULE_INTERACT', { teamId, moduleIndex: i, action: step.action });
-        await sleep(this.pacingMs);
+        if (step.kind === 'emit') this.emitAction(teamId, i, step.action);
+        await sleep(this.pauseAfter(step));
       }
       return;
     }
@@ -471,13 +485,15 @@ export class BotClient {
       }
       for (const step of plan) {
         if (step.kind === 'emit') {
-          this.sock.emit('MODULE_INTERACT', { teamId, moduleIndex: i, action: step.action });
+          this.emitAction(teamId, i, step.action);
         } else {
-          // Button HOLD: release once the displayed timer shows the digit.
+          // Button HOLD: keep it down past the threshold, then release once the
+          // displayed timer shows the digit.
+          await sleep(BOT_HOLD_MS);
           const digits = await this.waitForTimerDigit(step.digit);
-          this.sock.emit('MODULE_INTERACT', { teamId, moduleIndex: i, action: { type: 'RELEASE', timerDigits: digits } });
+          this.emitAction(teamId, i, { type: 'RELEASE', timerDigits: digits });
         }
-        await sleep(this.pacingMs);
+        await sleep(this.pauseAfter(step));
       }
       // Confirm the module solved before moving on (a wrong cut would re-arm).
       await this.waitUntil(() => this.resolved !== null || this.bomb!.modules[i].status === 'solved', 8000).catch(() => {

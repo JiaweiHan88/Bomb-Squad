@@ -1,12 +1,10 @@
 import { useMemo, type ReactNode } from 'react';
-import { CHAPTER_IDS } from '@bomb-squad/shared';
 import { useGameStore } from '../store/gameStore.js';
 import { useUiStore } from '../store/uiStore.js';
 import BombStage from '../scenes/BombStage.js';
 import BombScene from '../scenes/BombScene.js';
 import ManualViewer from '../manual/ManualViewer.js';
-import { buildChapters } from '../manual/chapters.js';
-import { MANUAL_MODULES } from '../modules/index.js';
+import { buildRoundManualChapters, withReferenceChapters } from '../manual/roundManual.js';
 import ResolutionBanner from './ResolutionBanner.js';
 import SpectatorLounge from './SpectatorLounge.js';
 import LifelinePanel from './LifelinePanel.js';
@@ -48,18 +46,12 @@ export default function ActiveRound() {
   const lifelineTokens = useGameStore((s) => s.lifelineTokens);
   const manualLocale = useUiStore((s) => s.manualLocale);
 
-  const chapters = useMemo(
-    () => buildChapters(MANUAL_MODULES.flatMap((m) => m.getManualPages(manualLocale))),
-    [manualLocale],
-  );
-  // Drop the sandbox-only `dev-demo` chapter from BOTH manual paths (review
-  // 9.1): if the unrestricted list kept dev-demo as chapter 1, every real
-  // chapter's number would shift by one between restricted and unrestricted
-  // rounds — poison for a game whose loop is shouting chapter numbers.
-  const realChapters = useMemo(
-    () => chapters.filter((c) => (CHAPTER_IDS as readonly string[]).includes(c.chapterId)),
-    [chapters],
-  );
+  // The 11 module chapters + the casing appendix, sandbox-only `dev-demo`
+  // dropped from BOTH manual paths (review 9.1): if the unrestricted list kept
+  // dev-demo as chapter 1, every real chapter's number would shift by one
+  // between restricted and unrestricted rounds — poison for a game whose loop
+  // is shouting chapter numbers.
+  const realChapters = useMemo(() => buildRoundManualChapters(manualLocale), [manualLocale]);
 
   if (session === null) return null;
 
@@ -89,7 +81,7 @@ export default function ActiveRound() {
   } else if (role === 'expert' && myTeamId !== undefined) {
     surface =
       assignedChapterIds !== null ? (
-        <ManualViewer chapters={realChapters} assignedChapterIds={assignedChapterIds} />
+        <ManualViewer chapters={realChapters} assignedChapterIds={withReferenceChapters(assignedChapterIds)} />
       ) : (
         <ManualViewer chapters={realChapters} />
       );

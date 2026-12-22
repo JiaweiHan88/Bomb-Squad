@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { Text } from '@react-three/drei';
+import { DoubleSide } from 'three';
 import { useGameStore } from '../../store/gameStore.js';
 import type { ModuleDefuserViewProps } from '../registry.js';
 import { dispatchModuleAction } from '../dispatch.js';
 import { moduleClickHandlers } from '../interaction.js';
-import { KEYPADS_MODULE_ID, KEYPAD_SYMBOL_GLYPHS, type KeypadsState, type SymbolId } from './types.js';
+import { KEYPADS_MODULE_ID, KEYPAD_SYMBOL_ART, type KeypadsState, type SymbolId } from './types.js';
+import { symbolGeometry } from './symbolGeometry.js';
 
 /**
  * Keypads DefuserView — R3F rendering ONLY, zero game logic. The four buttons,
@@ -16,17 +17,15 @@ import { KEYPADS_MODULE_ID, KEYPAD_SYMBOL_GLYPHS, type KeypadsState, type Symbol
  * dispatches a PRESS with its grid index; the reducer judges the order and
  * strikes on a wrong press. No timer, no colour cue — like passwords.
  *
- * Glyph rendering (AC3): each button shows its symbol's glyph via the
- * KEYPAD_SYMBOL_GLYPHS lookup (keyed by the opaque symbol id) — the single swap
- * point for the authoritative manual-p.7 asset. Ships with the GDD Unicode
- * approximations via drei Text + vendored DejaVu Sans Bold (see GLYPH_FONT —
- * the mono UI font lacks many of these glyphs).
+ * Symbol rendering: each button draws its symbol as flat vector geometry built
+ * from KEYPAD_SYMBOL_ART (symbolGeometry.ts) — the same path data the manual
+ * draws, so there is no font and nothing to drift between the two sides.
  *
  * Body budget: the bay faceplate is 0.8×0.55 and ModuleBay mounts this group at
  * [0, -0.04, faceZ] — the 2×2 grid stays within ~0.55×0.4, shallow z.
  */
 
-const GLYPH_INK = '#E5DDC9'; // bone glyph ink (mockup palette)
+const GLYPH_INK = '#E5DDC9'; // bone symbol ink (mockup palette)
 const CAP = '#2A2732'; // unpressed keycap
 const CAP_LIT = '#3B7BE0'; // pressed/lit keycap (mockup blue)
 const CAP_INK_LIT = '#1A1820';
@@ -34,13 +33,8 @@ const CAP_INK_LIT = '#1A1820';
 const CELL = 0.24; // centre-to-centre spacing of the 2×2 grid
 const KEY_SIZE = 0.2; // keycap footprint
 
-// Keypad glyphs draw from the GDD's closest-Unicode approximations (the AC3
-// stopgap). Half of them (all three stars, several extended Cyrillic/Greek
-// code points) are absent from the vendored mono UI font and render blank, so
-// the glyphs use DejaVu Sans Bold — a broad-coverage static asset that carries
-// every symbol id in KEYPAD_SYMBOL_GLYPHS. Swapping in the authoritative
-// manual-p.7 asset later only touches that lookup (and this font path).
-const GLYPH_FONT = '/fonts/dejavu-sans-bold.ttf';
+/** Drawn symbol size on the keycap (world units across the viewBox square). */
+const SYMBOL_SIZE = 0.15;
 
 /** Grid position → local [x, y]. 0=TL, 1=TR, 2=BL, 3=BR. */
 const GRID_XY: ReadonlyArray<readonly [number, number]> = [
@@ -72,7 +66,8 @@ export function KeypadsDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
       {data.keys.map((symbol: SymbolId, keyIndex: number) => {
         const [x, y] = GRID_XY[keyIndex] ?? [0, 0];
         const lit = data.pressed.includes(keyIndex);
-        const glyph = KEYPAD_SYMBOL_GLYPHS[symbol]?.glyph ?? '?';
+        // Unknown id (desynced payload) → blank keycap rather than a throw.
+        const known = Object.prototype.hasOwnProperty.call(KEYPAD_SYMBOL_ART, symbol);
         // Each button press is a single click that dispatches THIS grid index;
         // the reducer judges the order (the view only dispatches).
         const press = moduleClickHandlers(() =>
@@ -85,16 +80,11 @@ export function KeypadsDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
               <boxGeometry args={[KEY_SIZE, KEY_SIZE, 0.03]} />
               <meshStandardMaterial color={lit ? CAP_LIT : CAP} />
             </mesh>
-            <Text
-              font={GLYPH_FONT}
-              fontSize={0.11}
-              color={lit ? CAP_INK_LIT : GLYPH_INK}
-              anchorX="center"
-              anchorY="middle"
-              position={[0, 0, 0.02]}
-            >
-              {glyph}
-            </Text>
+            {known ? (
+              <mesh geometry={symbolGeometry(symbol)} scale={SYMBOL_SIZE} position={[0, 0, 0.018]}>
+                <meshBasicMaterial color={lit ? CAP_INK_LIT : GLYPH_INK} side={DoubleSide} toneMapped={false} />
+              </mesh>
+            ) : null}
           </group>
         );
       })}

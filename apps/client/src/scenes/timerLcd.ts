@@ -19,16 +19,8 @@ export function timerRemainingMs(timer: TimerState, serverNowMs: number): number
   return remaining > 0 ? remaining : 0;
 }
 
-/**
- * M:SS (extends to MM:SS for ≥10-minute configs). Seconds are floored — the
- * display must never show a second that has not fully elapsed away.
- */
-export function formatTimerDisplay(remainingMs: number): string {
-  const totalSeconds = Math.floor(Math.max(0, remainingMs) / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
-}
+/** M:SS countdown formatting — shared with the server, which judges timer digits. */
+export { formatTimerDisplay } from '@bomb-squad/shared';
 
 /**
  * Unlit-segment ghost layer for a display string: every digit becomes 8 (the

@@ -6,6 +6,8 @@ import {
   WIRE_SEQUENCES_MODULE_ID,
   WIRE_SEQ_COLORS,
   WIRE_SEQ_LETTERS,
+  WIRE_SEQ_MAX_TOTAL_WIRES,
+  WIRE_SEQ_PANEL_COUNT,
   isWireSequencesAction,
   type WireSeqColor,
   type WireSeqLetter,
@@ -234,15 +236,15 @@ describe('generateWireSequences — determinism + invariants (AC1)', () => {
     expect(flattenWires(s).every((f) => f.wire.cut === false)).toBe(true);
   });
 
-  it('sweep: last panel needs a cut, some wires cross, ≤9 per colour, 3–4 panels, 1–3 distinct-slot wires', () => {
+  it('sweep: last panel needs a cut, some wires cross, ≤9 wires in all, 4 panels, 1–3 distinct-slot wires', () => {
     for (let seed = 0; seed < 400; seed++) {
       const s = generateWireSequences(seed);
       expect(isSolved(s)).toBe(false); // ≥1 should-cut wire (AC1)
       expect(panelNeedsCut(s, s.panels.length - 1)).toBe(true); // no skippable ending
       expect(s.panels.some(hasCrossedWires)).toBe(true); // tracing needed
       expect(maxColorOccurrence(s)).toBeLessThanOrEqual(MAX_OCCURRENCE);
-      expect(s.panels.length).toBeGreaterThanOrEqual(3);
-      expect(s.panels.length).toBeLessThanOrEqual(4);
+      expect(s.panels).toHaveLength(WIRE_SEQ_PANEL_COUNT);
+      expect(s.panels.reduce((n, p) => n + p.wires.length, 0)).toBeLessThanOrEqual(WIRE_SEQ_MAX_TOTAL_WIRES);
       for (const panel of s.panels) {
         expect(panel.wires.length).toBeGreaterThanOrEqual(1);
         expect(panel.wires.length).toBeLessThanOrEqual(3);

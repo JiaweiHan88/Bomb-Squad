@@ -2,9 +2,11 @@
  * Story 9.1 — Asymmetric Expert Roles, full end-to-end verification across real
  * browsers ↔ the real in-process server. Automates the human-verification check:
  *
- *  1. modifier ON + 2 Experts → each Expert's manual lists ALL 11 chapters
- *     (canonical numbers) but exposes a DIFFERENT, DISJOINT navigable subset
- *     (union = 11); the rest are shown-locked (disabled). Defuser sees no manual.
+ *  1. modifier ON + 2 Experts → each Expert's manual lists ALL 12 chapters
+ *     (11 modules + the casing appendix, canonical numbers) but exposes a
+ *     DIFFERENT, DISJOINT navigable subset of the module chapters (union = 11);
+ *     the rest are shown-locked (disabled). The appendix is open to both.
+ *     Defuser sees no manual.
  *  2. modifier ON + SOLO Expert → full manual (modifier inert). (AC-3)
  *  3. modifier OFF + 2 Experts → full manual. (AC-3)
  *  4. a restricted Expert who RELOADS mid-round re-restricts to the same set. (AC-4)
@@ -102,7 +104,7 @@ async function waitRestricted(expert: Page): Promise<void> {
   await expect(expert.getByText(PREP_MANUAL_LINE)).toHaveCount(0, { timeout: 30_000 });
   await expect(expert.locator(NAV)).toBeVisible({ timeout: 30_000 });
   await expect(expert.locator(`${NAV} button[disabled]`).first()).toBeVisible({ timeout: 30_000 });
-  await expect(expert.locator(`${NAV} button`)).toHaveCount(11); // all 11 real chapters listed
+  await expect(expert.locator(`${NAV} button`)).toHaveCount(12); // 11 module chapters + the appendix
 }
 
 /** Wait until this Expert page is in the ACTIVE round with the FULL manual (nothing locked). */
@@ -110,7 +112,7 @@ async function waitFullManual(expert: Page): Promise<void> {
   await expect(expert.getByText(PREP_MANUAL_LINE)).toHaveCount(0, { timeout: 30_000 });
   await expect(expert.locator(NAV)).toBeVisible({ timeout: 30_000 });
   await expect(expert.locator(`${NAV} button[disabled]`)).toHaveCount(0);
-  expect((await shownTitles(expert)).length).toBeGreaterThanOrEqual(11);
+  expect((await shownTitles(expert)).length).toBeGreaterThanOrEqual(12);
 }
 
 test('modifier ON + 2 Experts → disjoint shown-locked manuals (union = 11); Defuser sees no manual', async ({
@@ -125,19 +127,28 @@ test('modifier ON + 2 Experts → disjoint shown-locked manuals (union = 11); De
   try {
     for (const expert of experts) await waitRestricted(expert);
 
-    const everyChapter = [...(await shownTitles(experts[0]!))].sort();
-    expect(everyChapter.length).toBe(11);
-    expect([...(await shownTitles(experts[1]!))].sort()).toEqual(everyChapter);
+    const shown = [...(await shownTitles(experts[0]!))].sort();
+    expect(shown.length).toBe(12);
+    expect([...(await shownTitles(experts[1]!))].sort()).toEqual(shown);
 
-    const xNav = await navigableOrdered(experts[0]!);
-    const yNav = await navigableOrdered(experts[1]!);
+    // The casing appendix (last in the sidebar) is open to every Expert; the
+    // allocation deals out only the 11 module chapters.
+    const appendix = (await shownTitles(experts[0]!)).at(-1)!;
+    expect(appendix).toMatch(/Appendix/);
+    const everyChapter = shown.filter((t) => t !== appendix);
+    const xAll = await navigableOrdered(experts[0]!);
+    const yAll = await navigableOrdered(experts[1]!);
+    expect(xAll).toContain(appendix);
+    expect(yAll).toContain(appendix);
+    const xNav = xAll.filter((t) => t !== appendix);
+    const yNav = yAll.filter((t) => t !== appendix);
 
     // Each genuinely restricted (some open, some locked).
     for (const nav of [xNav, yNav]) {
       expect(nav.length).toBeGreaterThan(0);
       expect(nav.length).toBeLessThan(11);
     }
-    // Disjoint, union covers all 11, round-robin sizes {6,5}.
+    // Disjoint, union covers all 11 module chapters, round-robin sizes {6,5}.
     expect(xNav.filter((t) => yNav.includes(t))).toEqual([]);
     expect([...xNav, ...yNav].sort()).toEqual(everyChapter);
     expect([xNav.length, yNav.length].sort((a, b) => a - b)).toEqual([5, 6]);

@@ -1,7 +1,8 @@
-import type { Locale, ManualPage } from '../../types/index.js';
-import { KEYPADS_MODULE_ID, KEYPAD_COLUMNS, KEYPAD_SYMBOL_GLYPHS, SYMBOLS_PER_COLUMN } from './types.js';
+import type { Locale, ManualPage, ManualSymbol } from '../../types/index.js';
+import { KEYPADS_MODULE_ID, KEYPAD_COLUMNS, SYMBOLS_PER_COLUMN } from './types.js';
+import { KEYPAD_SYMBOL_ART, KEYPAD_SYMBOL_STROKE, KEYPAD_SYMBOL_VIEWBOX } from './symbols.js';
 
-/** Locale-keyed prose. Table row values (symbol glyphs) are locale-invariant. */
+/** Locale-keyed prose. The drawn symbols are locale-invariant. */
 const TEXT = {
   en: {
     title: 'Keypads',
@@ -26,19 +27,21 @@ const TEXT = {
  * Structured manual content — NEVER raw HTML or untyped JSX (project rule). The
  * six-column reference table renders from the exact KEYPAD_COLUMNS constant the
  * solver reads, so the manual the Expert reads and the logic that judges a press
- * order cannot diverge. Cells render each symbol's glyph (a rendering concern);
- * the manual test asserts the table reconstructs KEYPAD_COLUMNS exactly.
+ * order cannot diverge. Each cell is the symbol's drawing from KEYPAD_SYMBOL_ART
+ * — the same path data the bomb renders — and the manual test asserts the grid
+ * reconstructs KEYPAD_COLUMNS exactly.
  */
 export function getKeypadsManualPages(locale: Locale = 'en'): ManualPage[] {
   const t = TEXT[locale];
-  // One table row per top-to-bottom position; one column per reference column.
-  // This six-column grid is symmetric (no action/answer column), so the table
-  // opts its last column out of the viewer's right-align rule
-  // (`rightAlignLastColumn: false`, Story TD-9) — all six reference columns stay
-  // left-aligned under their headers with no faked trailing spacer column.
-  const rows: string[][] = [];
+  // One grid row per top-to-bottom position; one column per reference column.
+  const rows: ManualSymbol[][] = [];
   for (let r = 0; r < SYMBOLS_PER_COLUMN; r++) {
-    rows.push(KEYPAD_COLUMNS.map((col) => KEYPAD_SYMBOL_GLYPHS[col[r]].glyph));
+    rows.push(
+      KEYPAD_COLUMNS.map((col) => {
+        const art = KEYPAD_SYMBOL_ART[col[r]];
+        return { label: art.label, strokes: art.strokes, fills: art.fills };
+      }),
+    );
   }
 
   return [
@@ -48,10 +51,11 @@ export function getKeypadsManualPages(locale: Locale = 'en'): ManualPage[] {
       sections: [
         {
           content: t.intro,
-          table: {
+          symbolGrid: {
             headers: [...t.cols],
             rows,
-            rightAlignLastColumn: false,
+            viewBox: KEYPAD_SYMBOL_VIEWBOX,
+            strokeWidth: KEYPAD_SYMBOL_STROKE,
           },
         },
       ],

@@ -171,6 +171,8 @@ Every bomb has the following metadata used across multiple modules:
 - **Indicators** — labelled lit/unlit lights on the casing. Labels: SND, CLR, CAR, IND, FRQ, SIG, NSA, MSA, TRN, BOB, FRK.
 - **Ports** — DVI-D, Parallel, PS/2, RJ-45, Serial, Stereo RCA.
 
+**Manual appendix.** The manual ends with a reference chapter, "Appendix: Bomb Casing" (`packages/shared/src/manual/edgework.ts`), that says where each of these sits on the chassis and how to read it: the serial sticker on the right end, the battery tray and indicator chips on the top face, the port plates underneath; lit means a warm-white light, unlit a dark-grey one. Its ranges and label lists come from the same constants bomb generation uses. It is not a module chapter: Asymmetric Expert roles deal out only the 11 module chapters, and every Expert also gets the appendix.
+
 ---
 
 #### Module 1: Wires
@@ -217,7 +219,9 @@ A single coloured button with a label. Evaluate rules in order; apply the first 
 6. Red + label "Hold" → **press and release**
 7. None of the above → **hold**
 
-**Releasing a held button** (a coloured strip lights up on the right side of the module):
+**Tap vs hold:** a press shorter than 0.5 s is a press-and-release; 0.5 s or longer is a hold. Doing the other one than the rule asks for is a strike. The server times the press and reads the countdown digits itself; a client may date its own press or release back by at most 0.4 s to cover network lag.
+
+**Releasing a held button** (a coloured strip lights up on the right side of the module once the press has lasted 0.5 s):
 
 | Strip colour | Release when the timer shows... |
 |---|---|
@@ -232,25 +236,23 @@ A single coloured button with a label. Evaluate rules in order; apply the first 
 
 Four symbols on a 2×2 grid. Exactly one column in the reference table contains all four symbols. Press the buttons in the order their symbols appear top-to-bottom in that column.
 
-**Symbol columns** (6 columns, 7 symbols each — visual glyphs, see manual p.7 for authoritative reference):
+**Symbol columns** (6 columns, 7 symbols each). The symbols are this game's own line drawings, defined once as SVG path data in `packages/shared/src/modules/keypads/symbols.ts` and drawn from that data by both the manual and the bomb (no font). The names below are the symbol ids; the manual shows only the drawings. The column structure (which cells share a symbol across columns) follows the classic layout, so the printed original manual cannot be used for this module.
 
 | Position | Col 1 | Col 2 | Col 3 | Col 4 | Col 5 | Col 6 |
 |---|---|---|---|---|---|---|
-| 1 | Ϙ | Ӭ | © | б | Ψ | б |
-| 2 | Ѧ | Ϙ | Ѽ | ¶ | ټ | Ӭ |
-| 3 | λ | Ͽ | Ҩ | Ѣ | Ѣ | ҂ |
-| 4 | Ϟ | Ҩ | Җ | Ѭ | Ͼ | æ |
-| 5 | Ѭ | ☆ | Ԇ | Җ | ¶ | Ψ |
-| 6 | ϗ | ϗ | λ | ¿ | Ѯ | Ҋ |
-| 7 | Ͽ | ¿ | ☆ | ټ | ★ | Ω |
-
-> Implementation note: symbols are custom glyphs. The table above uses closest Unicode approximations. Authoritative visual reference is the manual PDF, page 7.
+| 1 | forked-stem | stepped-hook | tent-curl | angle-arc | hex-bar | angle-arc |
+| 2 | zigzag-dot | forked-stem | linked-loops | nested-corners | diamond-stem | stepped-hook |
+| 3 | double-arc | split-ring | slant-bars | wave-dots | wave-dots | three-rings |
+| 4 | eye-slit | slant-bars | half-disc-bars | coil | struck-s | back-hooks |
+| 5 | coil | ringed-stem | x-dots | half-disc-bars | nested-corners | hex-bar |
+| 6 | down-triangle-dot | down-triangle-dot | double-arc | brackets-dot | twin-wedges | crescent-bar |
+| 7 | split-ring | brackets-dot | ringed-stem | diamond-stem | asterisk | corner-ticks-dot |
 
 ---
 
 #### Module 4: Simon Says
 
-A flashing sequence of coloured buttons (Blue top, Red left, Yellow right, Green bottom). Translate each flash using the correct table and press the corresponding button. Sequence grows by one each time it is correctly entered.
+A flashing sequence of coloured buttons (Blue top, Red left, Yellow right, Green bottom). Translate each flash using the correct table and press the corresponding button. Sequence grows by one each time it is correctly entered; the full sequence is 3–5 flashes (seeded per instance).
 
 **Table A — Serial number CONTAINS a vowel:**
 
@@ -382,13 +384,13 @@ Each wire is evaluated independently. Each wire may have any combination of: red
 | ✓ | ✓ | ✓ | — | P |
 | ✓ | ✓ | ✓ | ✓ | D |
 
-> Implementation note: the manual presents this as a Venn diagram. The table above is a full truth table expansion. Authoritative source: manual p.13.
+> Implementation note: the table above is the full truth-table expansion and stays the design reference (authoritative source: classic manual p.13). The in-game manual does NOT show this table: it draws the mapping as a Venn diagram of four ellipses, one per attribute, in this game's own layout (`packages/shared/src/modules/complicated-wires/venn.ts`). Outlines differ by line style and printed name as well as colour (red stripe solid red, blue stripe dashed blue, star dotted black, LED dash-dot yellow); a wire with no attributes falls in the frame outside every outline. Each region's letter comes from the solver's own lookup, and every region is also listed as text for screen readers.
 
 ---
 
 #### Module 8: Wire Sequences
 
-Multiple panels of wires (up to 3 wires per panel), navigated with up/down buttons. Each wire connects a left number (1–3) to a right letter (A–C). Wire occurrences are cumulative across all panels. Cut the wire if it connects to the specified letter(s). Moving down to the next panel before every necessary wire on the current one is cut is a strike.
+Four panels of wires (1–3 wires per panel, at most 9 wires in all), navigated with up/down buttons. Each wire connects a left number (1–3) to a right letter (A–C). Wire occurrences are cumulative across all panels. Cut the wire if it connects to the specified letter(s). Moving down to the next panel before every necessary wire on the current one is cut is a strike.
 
 **Red wire cut conditions (by occurrence):**
 
@@ -424,7 +426,7 @@ Multiple panels of wires (up to 3 wires per panel), navigated with up/down butto
 
 #### Module 9: Who's on First
 
-Two steps.
+Three stages of two steps each. Every stage shows a display word and six buttons whose labels all come from one of the two 14-word label families. A correct press lights a stage light and moves to the next stage (new display, new buttons); the third correct press disarms the module. A wrong press is a strike and keeps the current stage and its board (no progress is lost).
 
 **Step 1:** Based on the display word, determine which button position to read (the button whose label will be used in Step 2). The display-to-position mapping is visual — see manual p.9 for the authoritative grid. Position names: top-left, top-right, middle-left, middle-right, bottom-left, bottom-right.
 
@@ -465,7 +467,7 @@ Two steps.
 
 #### Module 10: Passwords
 
-Five columns of cycling letters (up/down buttons per column). Find the one combination that spells a word from the list and press SUBMIT.
+Five columns of cycling letters (up/down buttons per column), each column six different letters. Find the one combination that spells a word from the list and press SUBMIT.
 
 **Valid words (35):**
 about, after, again, below, could, every, first, found, great, house, large, learn, never, other, place, plant, point, right, small, sound, spell, still, study, their, there, these, thing, think, three, water, where, which, world, would, write

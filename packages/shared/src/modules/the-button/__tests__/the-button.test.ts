@@ -5,6 +5,7 @@ import {
   BUTTON_COLORS,
   BUTTON_LABELS,
   STRIP_COLORS,
+  HOLD_THRESHOLD_MS,
   isButtonAction,
   type ButtonColor,
   type ButtonLabel,
@@ -42,10 +43,19 @@ const stateOf = (
   stripColor: StripColor,
   ctx: BombContext,
   held = false,
-): ModuleState<ButtonState> => armed({ color, label, stripColor, held, ctx });
+): ModuleState<ButtonState> => armed({ color, label, stripColor, held, heldSince: held ? PRESSED_AT : null, ctx });
 
-const press: ButtonAction = { type: 'PRESS' };
-const release = (timerDigits: number[]): ButtonAction => ({ type: 'RELEASE', timerDigits });
+/** A held fixture was pressed at this server-clock instant. */
+const PRESSED_AT = 10_000;
+const press: ButtonAction = { type: 'PRESS', at: PRESSED_AT };
+/** RELEASE after `heldFor` ms (default: a HOLD — exactly the threshold). */
+const release = (timerDigits: number[], heldFor = HOLD_THRESHOLD_MS): ButtonAction => ({
+  type: 'RELEASE',
+  at: PRESSED_AT + heldFor,
+  timerDigits,
+});
+/** RELEASE quickly enough to count as a TAP. */
+const tap = (timerDigits: number[] = []): ButtonAction => release(timerDigits, 120);
 
 describe('generateButton', () => {
   it('is deterministic: the same seed produces deep-equal state', () => {
@@ -67,6 +77,7 @@ describe('generateButton', () => {
       expect(BUTTON_LABELS).toContain(s.label);
       expect(STRIP_COLORS).toContain(s.stripColor);
       expect(s.held).toBe(false);
+      expect(s.heldSince).toBeNull();
     }
   });
 
@@ -150,32 +161,61 @@ describe('releaseDigitFor — GDD strip table', () => {
 });
 
 describe('buttonReducer — contract obligations (frozen inputs throughout)', () => {
-  it('PRESS reveals the strip (held: true) without solving or striking', () => {
+  it('the tap/hold threshold is half a second', () => {
+    expect(HOLD_THRESHOLD_MS).toBe(500);
+  });
+
+  it('PRESS holds the button and records its instant, without solving or striking', () => {
     const next = buttonReducer(stateOf('yellow', 'Press', 'blue', ctxOf()), press);
     expect(next.data.held).toBe(true);
+    expect(next.data.heldSince).toBe(PRESSED_AT);
     expect(next.status).toBe('armed');
   });
 
-  it('PRESS is idempotent while already held', () => {
+  it('PRESS is idempotent while already held (the first instant stands)', () => {
     const held = stateOf('yellow', 'Press', 'blue', ctxOf(), true);
-    expect(buttonReducer(held, press)).toBe(held);
+    expect(buttonReducer(held, { type: 'PRESS', at: PRESSED_AT + 999 })).toBe(held);
   });
 
-  it('TAP-answer button: RELEASE solves regardless of the timer digits', () => {
-    // red + Hold → tap (rule 6). Held, then released at any digits → solved.
+  it('TAP-answer button: a tap solves regardless of the timer digits', () => {
+    // red + Hold → tap (rule 6).
     const held = stateOf('red', 'Hold', 'blue', ctxOf(), true);
-    const next = buttonReducer(held, release([9, 9, 9]));
+    const next = buttonReducer(held, tap([9, 9, 9]));
     expect(next.status).toBe('solved');
+    expect(next.data.held).toBe(false);
+    expect(next.data.heldSince).toBeNull();
+  });
+
+  it('TAP-answer button: holding it strikes, even on the strip digit', () => {
+    const held = stateOf('red', 'Hold', 'blue', ctxOf(), true);
+    expect(buttonReducer(held, release([4])).status).toBe('struck');
+    expect(buttonReducer(held, release([9], 5_000)).status).toBe('struck');
+  });
+
+  it('HOLD-answer button: tapping it strikes, even on the strip digit', () => {
+    // yellow → hold (rule 5). strip blue → release on a 4.
+    const held = stateOf('yellow', 'Press', 'blue', ctxOf(), true);
+    const next = buttonReducer(held, tap([1, 4, 3]));
+    expect(next.status).toBe('struck');
     expect(next.data.held).toBe(false);
   });
 
-  it('HOLD-answer button: RELEASE at the matching digit solves', () => {
-    // yellow → hold (rule 5). strip blue → release on a 4.
-    const held = stateOf('yellow', 'Press', 'blue', ctxOf(), true);
-    expect(buttonReducer(held, release([1, 4, 3])).status).toBe('solved'); // contains 4
+  it('the threshold is inclusive: just under is a tap, exactly at it is a hold', () => {
+    const tapAnswer = stateOf('red', 'Hold', 'blue', ctxOf(), true);
+    expect(buttonReducer(tapAnswer, release([], HOLD_THRESHOLD_MS - 1)).status).toBe('solved');
+    expect(buttonReducer(tapAnswer, release([], HOLD_THRESHOLD_MS)).status).toBe('struck');
+    const holdAnswer = stateOf('yellow', 'Press', 'blue', ctxOf(), true);
+    expect(buttonReducer(holdAnswer, release([4], HOLD_THRESHOLD_MS - 1)).status).toBe('struck');
+    expect(buttonReducer(holdAnswer, release([4], HOLD_THRESHOLD_MS)).status).toBe('solved');
   });
 
-  it('HOLD-answer button: RELEASE at a wrong digit strikes', () => {
+  it('HOLD-answer button: a hold released at the matching digit solves', () => {
+    const held = stateOf('yellow', 'Press', 'blue', ctxOf(), true);
+    expect(buttonReducer(held, release([1, 4, 3])).status).toBe('solved'); // contains 4
+    expect(buttonReducer(held, release([1, 4, 3], 12_000)).status).toBe('solved'); // long holds too
+  });
+
+  it('HOLD-answer button: a hold released at a wrong digit strikes', () => {
     const held = stateOf('yellow', 'Press', 'blue', ctxOf(), true);
     const next = buttonReducer(held, release([1, 2, 3])); // no 4
     expect(next.status).toBe('struck');
@@ -190,6 +230,19 @@ describe('buttonReducer — contract obligations (frozen inputs throughout)', ()
     expect(buttonReducer(stateOf('yellow', 'Press', 'yellow', ctx, true), release([1])).status).toBe('struck');
   });
 
+  it('a full PRESS → RELEASE pair through the reducer measures the press itself', () => {
+    const fresh = stateOf('yellow', 'Press', 'blue', ctxOf());
+    const down = buttonReducer(fresh, { type: 'PRESS', at: 50_000 });
+    expect(buttonReducer(down, { type: 'RELEASE', at: 50_200, timerDigits: [4] }).status).toBe('struck'); // tapped
+    expect(buttonReducer(down, { type: 'RELEASE', at: 51_000, timerDigits: [4] }).status).toBe('solved'); // held 1 s
+  });
+
+  it('a held state missing its press instant measures as a tap (malformed data never throws)', () => {
+    const malformed = armed({ color: 'red', label: 'Hold', stripColor: 'blue', held: true, heldSince: null, ctx: ctxOf() });
+    expect(() => buttonReducer(malformed, release([4], 9_000))).not.toThrow();
+    expect(buttonReducer(malformed, release([4], 9_000)).status).toBe('solved'); // tap answer
+  });
+
   it('RELEASE with no preceding PRESS (not held) is a no-op', () => {
     const armedState = stateOf('yellow', 'Press', 'blue', ctxOf());
     expect(buttonReducer(armedState, release([4]))).toBe(armedState);
@@ -199,8 +252,8 @@ describe('buttonReducer — contract obligations (frozen inputs throughout)', ()
     const solved = Object.freeze({
       moduleId: BUTTON_MODULE_ID,
       status: 'solved' as const,
-      data: Object.freeze({ color: 'yellow', label: 'Press', stripColor: 'blue', held: false, ctx: ctxOf() }),
-    });
+      data: Object.freeze({ color: 'yellow', label: 'Press', stripColor: 'blue', held: false, heldSince: null, ctx: ctxOf() }),
+    }) as ModuleState<ButtonState>;
     expect(buttonReducer(solved, press)).toBe(solved);
     expect(buttonReducer(solved, release([4]))).toBe(solved);
   });
@@ -208,8 +261,10 @@ describe('buttonReducer — contract obligations (frozen inputs throughout)', ()
   it('unknown / malformed actions fall through unchanged (guard, no throw)', () => {
     const s = stateOf('yellow', 'Press', 'blue', ctxOf(), true);
     expect(buttonReducer(s, { type: 'WAT' })).toBe(s);
-    expect(buttonReducer(s, { type: 'RELEASE' })).toBe(s); // missing timerDigits
-    expect(buttonReducer(s, { type: 'RELEASE', timerDigits: 'nope' })).toBe(s);
+    expect(buttonReducer(s, { type: 'RELEASE', at: PRESSED_AT + 600 })).toBe(s); // missing timerDigits
+    expect(buttonReducer(s, { type: 'RELEASE', at: PRESSED_AT + 600, timerDigits: 'nope' })).toBe(s);
+    expect(buttonReducer(s, { type: 'RELEASE', timerDigits: [4] })).toBe(s); // missing at
+    expect(buttonReducer(s, { type: 'RELEASE', at: NaN, timerDigits: [4] })).toBe(s);
     expect(buttonReducer(s, null)).toBe(s);
     expect(buttonReducer(s, undefined)).toBe(s);
   });
@@ -218,11 +273,12 @@ describe('buttonReducer — contract obligations (frozen inputs throughout)', ()
     const struck = Object.freeze({
       moduleId: BUTTON_MODULE_ID,
       status: 'struck' as const,
-      data: Object.freeze({ color: 'yellow', label: 'Press', stripColor: 'blue', held: true, ctx: ctxOf() }),
-    });
+      data: Object.freeze({ color: 'yellow', label: 'Press', stripColor: 'blue', held: true, heldSince: PRESSED_AT, ctx: ctxOf() }),
+    }) as ModuleState<ButtonState>;
     const next = buttonReducer(struck, { type: 'MODULE_RESET' });
     expect(next.status).toBe('armed');
     expect(next.data.held).toBe(false);
+    expect(next.data.heldSince).toBeNull();
     expect(next.data.color).toBe('yellow');
     expect(next.data.stripColor).toBe('blue');
   });
@@ -235,8 +291,10 @@ describe('buttonReducer — contract obligations (frozen inputs throughout)', ()
   it('never mutates a frozen input state (immutability gate)', () => {
     const held = stateOf('yellow', 'Press', 'blue', ctxOf(), true);
     expect(() => buttonReducer(held, release([4]))).not.toThrow();
-    expect(() => buttonReducer(held, press)).not.toThrow();
+    expect(() => buttonReducer(held, tap([4]))).not.toThrow();
+    expect(() => buttonReducer(stateOf('yellow', 'Press', 'blue', ctxOf()), press)).not.toThrow();
     expect(held.data.held).toBe(true); // original untouched
+    expect(held.data.heldSince).toBe(PRESSED_AT);
   });
 
   it('full loop is idempotent after solve (repeat actions no-op)', () => {
@@ -250,16 +308,20 @@ describe('buttonReducer — contract obligations (frozen inputs throughout)', ()
 
 describe('isButtonAction', () => {
   it('accepts PRESS, MODULE_RESET, and well-formed RELEASE', () => {
-    expect(isButtonAction({ type: 'PRESS' })).toBe(true);
+    expect(isButtonAction({ type: 'PRESS', at: 0 })).toBe(true);
     expect(isButtonAction({ type: 'MODULE_RESET' })).toBe(true);
-    expect(isButtonAction({ type: 'RELEASE', timerDigits: [1, 2, 3] })).toBe(true);
-    expect(isButtonAction({ type: 'RELEASE', timerDigits: [] })).toBe(true);
+    expect(isButtonAction({ type: 'RELEASE', at: 1, timerDigits: [1, 2, 3] })).toBe(true);
+    expect(isButtonAction({ type: 'RELEASE', at: 1, timerDigits: [] })).toBe(true);
   });
 
   it('rejects malformed actions', () => {
-    expect(isButtonAction({ type: 'RELEASE' })).toBe(false);
-    expect(isButtonAction({ type: 'RELEASE', timerDigits: 'x' })).toBe(false);
-    expect(isButtonAction({ type: 'RELEASE', timerDigits: [1, 'x'] })).toBe(false);
+    expect(isButtonAction({ type: 'PRESS' })).toBe(false); // no instant
+    expect(isButtonAction({ type: 'PRESS', at: Infinity })).toBe(false);
+    expect(isButtonAction({ type: 'PRESS', at: '5' })).toBe(false);
+    expect(isButtonAction({ type: 'RELEASE', at: 1 })).toBe(false);
+    expect(isButtonAction({ type: 'RELEASE', at: 1, timerDigits: 'x' })).toBe(false);
+    expect(isButtonAction({ type: 'RELEASE', at: 1, timerDigits: [1, 'x'] })).toBe(false);
+    expect(isButtonAction({ type: 'RELEASE', timerDigits: [1] })).toBe(false);
     expect(isButtonAction({ type: 'CUT', wireIndex: 0 })).toBe(false);
     expect(isButtonAction(null)).toBe(false);
     expect(isButtonAction({})).toBe(false);

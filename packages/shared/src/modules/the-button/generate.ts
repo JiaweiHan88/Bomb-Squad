@@ -19,5 +19,5 @@ export function generateButton(seed: number, ctx: BombContext): ButtonState {
   const color = BUTTON_COLORS[Math.floor(rng() * BUTTON_COLORS.length)];
   const label = BUTTON_LABELS[Math.floor(rng() * BUTTON_LABELS.length)];
   const stripColor = STRIP_COLORS[Math.floor(rng() * STRIP_COLORS.length)];
-  return { color, label, stripColor, held: false, ctx };
+  return { color, label, stripColor, held: false, heldSince: null, ctx };
 }

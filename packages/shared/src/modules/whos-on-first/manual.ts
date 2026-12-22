@@ -17,8 +17,11 @@ const TEXT = {
     step2Heading: 'Step 2 — press a button',
     step2Body:
       'Using the label you just read, find its row below and press the FIRST ' +
-      'word in the list that appears on any of the six buttons. A wrong press ' +
-      'records a strike; the puzzle is unchanged, so you can try again.',
+      'word in the list that appears on any of the six buttons. A correct ' +
+      'press lights a stage light and shows a new display and new buttons: ' +
+      'repeat Steps 1 and 2. The module is disarmed after three correct ' +
+      'presses. A wrong press records a strike; the display and buttons stay ' +
+      'the same, so you can try again.',
     step2Headers: ['Label', 'Press the first of these that appears'],
   },
   zh: {
@@ -32,8 +35,9 @@ const TEXT = {
     step2Heading: '第 2 步 — 按下一个按钮',
     step2Body:
       '根据刚才读到的标签词，在下表中找到对应的行，按下列表中第一个出现在' +
-      '六个按钮任意之一上的单词。按错会记一次失误(strike)，但谜题保持不变，' +
-      '可以再试。',
+      '六个按钮任意之一上的单词。按对后会亮起一盏阶段灯，显示屏和按钮随之' +
+      '更换：重复第 1、2 步。连续按对三次即拆除该模块。按错会记一次失误' +
+      '(strike)，但显示屏和按钮保持不变，可以再试。',
     step2Headers: ['标签', '按下下列中最先出现的一个'],
   },
 } as const;

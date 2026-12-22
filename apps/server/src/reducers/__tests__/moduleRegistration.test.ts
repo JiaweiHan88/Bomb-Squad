@@ -147,7 +147,7 @@ describe('open/closed module registration (AC2)', () => {
     expect(MODULE_REDUCERS[BUTTON_MODULE_ID]).toBeDefined();
     // yellow → hold (rule 5), strip blue → release on a 4. Explicit data so the
     // decision is deterministic without seed-searching.
-    const data: ButtonState = { color: 'yellow', label: 'Press', stripColor: 'blue', held: false, ctx: CTX };
+    const data: ButtonState = { color: 'yellow', label: 'Press', stripColor: 'blue', held: false, heldSince: null, ctx: CTX };
     const buttonBomb: BombState = {
       context: CTX,
       modules: [{ moduleId: BUTTON_MODULE_ID, status: 'armed', data }],
@@ -158,7 +158,7 @@ describe('open/closed module registration (AC2)', () => {
     const held = bombReducer(buttonBomb, {
       type: 'MODULE_ACTION',
       moduleIndex: 0,
-      payload: { type: 'PRESS' },
+      payload: { type: 'PRESS', at: 1_000 },
     });
     expect((held.modules[0].data as ButtonState).held).toBe(true);
     expect(held.modules[0].status).toBe('armed');
@@ -166,7 +166,7 @@ describe('open/closed module registration (AC2)', () => {
     const solved = bombReducer(held, {
       type: 'MODULE_ACTION',
       moduleIndex: 0,
-      payload: { type: 'RELEASE', timerDigits: [1, 4, 3] },
+      payload: { type: 'RELEASE', at: 2_000, timerDigits: [1, 4, 3] }, // held 1 s
     });
     expect(solved.modules[0].status).toBe('solved');
     expect(solved.strikes).toBe(0);
@@ -174,7 +174,7 @@ describe('open/closed module registration (AC2)', () => {
     const struck = bombReducer(held, {
       type: 'MODULE_ACTION',
       moduleIndex: 0,
-      payload: { type: 'RELEASE', timerDigits: [1, 2, 3] },
+      payload: { type: 'RELEASE', at: 2_000, timerDigits: [1, 2, 3] },
     });
     expect(struck.modules[0].status).toBe('armed'); // transient 'struck' rolled up
     expect(struck.strikes).toBe(1);
@@ -405,20 +405,26 @@ describe('open/closed module registration (AC2)', () => {
   it('whos-on-first (6.2) is registered and solves/strikes through the untouched bomb reducer', () => {
     expect(MODULE_REDUCERS[WHOS_ON_FIRST_MODULE_ID]).toBeDefined();
     // Recompute the solution from the public tables (no stored answer).
+    // Three stages: each press is recomputed from the live stage's public board.
     const data: WhosOnFirstState = generateWhosOnFirst(7);
-    const sol = solutionIndex(data);
+    const sol = solutionIndex(data.boards[0]);
     const wofBomb: BombState = {
       context: CTX,
       modules: [{ moduleId: WHOS_ON_FIRST_MODULE_ID, status: 'armed', data }],
       strikes: 0,
       solved: false,
     };
-    // Pressing the solution button → solved with no strike.
-    const solved = bombReducer(wofBomb, {
-      type: 'MODULE_ACTION',
-      moduleIndex: 0,
-      payload: { type: 'PRESS', buttonIndex: sol },
-    });
+    // Pressing the solution button on each of the three stages → solved, no strike.
+    let solved: BombState = wofBomb;
+    for (let stage = 1; stage <= 3; stage++) {
+      const live = solved.modules[0].data as WhosOnFirstState;
+      expect(live.stage).toBe(stage);
+      solved = bombReducer(solved, {
+        type: 'MODULE_ACTION',
+        moduleIndex: 0,
+        payload: { type: 'PRESS', buttonIndex: solutionIndex(live.boards[stage - 1]) },
+      });
+    }
     expect(solved.modules[0].status).toBe('solved');
     expect(solved.strikes).toBe(0);
     // A wrong button rolls up into a team strike and re-arms.

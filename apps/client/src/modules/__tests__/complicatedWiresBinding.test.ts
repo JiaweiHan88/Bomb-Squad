@@ -20,9 +20,9 @@ describe('complicated-wires client binding', () => {
     expect(typeof COMPLICATED_WIRES_MODULE.reduce).toBe('function');
     const pages = COMPLICATED_WIRES_MODULE.getManualPages();
     expect(pages[0].chapterId).toBe(COMPLICATED_WIRES_MODULE_ID);
-    // Legend (5 codes) + the 16-row truth table.
-    const truthTable = pages[0].sections.find((s) => s.table?.headers[0] === 'Red stripe');
-    expect(truthTable?.table?.rows).toHaveLength(16);
+    // Legend (5 codes) + the 16-region Venn diagram.
+    const venn = pages[0].sections.find((s) => s.venn !== undefined)?.venn;
+    expect(venn?.regions).toHaveLength(16);
   });
 
   it('is listed for the sandbox picker', () => {

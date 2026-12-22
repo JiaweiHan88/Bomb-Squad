@@ -32,9 +32,10 @@ vi.mock('../../manual/ManualViewer.js', () => ({
     />
   ),
 }));
-// Two chapters: the sandbox-only dev-demo (must be dropped) and a real module.
+// Three chapters: the sandbox-only dev-demo (must be dropped), a real module,
+// and the casing appendix (kept, and unlocked for every Expert).
 vi.mock('../../manual/chapters.js', () => ({
-  buildChapters: () => [{ chapterId: 'dev-demo' }, { chapterId: 'wires' }],
+  buildChapters: () => [{ chapterId: 'dev-demo' }, { chapterId: 'wires' }, { chapterId: 'edgework' }],
 }));
 vi.mock('../../modules/index.js', () => ({ SANDBOX_MODULES: [], MANUAL_MODULES: [] }));
 vi.mock('../ResolutionBanner.js', () => ({ default: () => null }));
@@ -65,15 +66,15 @@ describe('ActiveRound — manual chapter list routing (Story 9.1 review)', () =>
     seedActiveExpert(null);
     render(<ActiveRound />);
     const manual = screen.getByTestId('manual');
-    expect(manual.getAttribute('data-chapters')).toBe('wires');
+    expect(manual.getAttribute('data-chapters')).toBe('wires,edgework');
     expect(manual.getAttribute('data-assigned')).toBe('none');
   });
 
-  it('a RESTRICTED expert gets the same dev-demo-free list plus their assignment', () => {
+  it('a RESTRICTED expert gets the same dev-demo-free list plus their assignment and the appendix', () => {
     seedActiveExpert(['wires']);
     render(<ActiveRound />);
     const manual = screen.getByTestId('manual');
-    expect(manual.getAttribute('data-chapters')).toBe('wires');
-    expect(manual.getAttribute('data-assigned')).toBe('wires');
+    expect(manual.getAttribute('data-chapters')).toBe('wires,edgework');
+    expect(manual.getAttribute('data-assigned')).toBe('wires,edgework');
   });
 });

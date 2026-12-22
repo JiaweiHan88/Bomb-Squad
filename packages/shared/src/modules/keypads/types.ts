@@ -1,8 +1,8 @@
 /**
  * keypads — The Keypads module (Story 6.1, FR24). First Medium-tier module.
  *
- * A 2×2 grid of four glyph buttons. Exactly one of six reference columns (each
- * seven symbols, listed top-to-bottom) contains all four glyphs shown on the
+ * A 2×2 grid of four symbol buttons. Exactly one of six reference columns (each
+ * seven symbols, listed top-to-bottom) contains all four symbols shown on the
  * keypad; the team must press the four buttons in the order their symbols appear
  * top-to-bottom in that unique column. A press out of order is a strike.
  *
@@ -34,50 +34,50 @@ export const KEYPAD_COLUMN_COUNT = 6;
 export const SYMBOLS_PER_COLUMN = 7;
 
 /**
- * The canonical symbol vocabulary — stable kebab-case ids. The glyph a symbol
- * renders as is a RENDERING concern (see KEYPAD_SYMBOL_GLYPHS); the reducer,
- * solver and generator treat these ids as opaque, so the visual asset can be
- * swapped without touching any logic (AC3). Ids are historical names and do not
- * always describe the current glyph; read `glyph`/`label` for the appearance.
+ * The canonical symbol vocabulary — stable kebab-case ids naming this game's
+ * own drawn symbols. How a symbol looks is a RENDERING concern (see
+ * KEYPAD_SYMBOL_ART in symbols.ts); the reducer, solver and generator treat
+ * these ids as opaque, so the artwork can change without touching any logic.
  */
 export const KEYPAD_SYMBOLS = [
-  'q-mirror',
-  'lambda-serif',
-  'lambda-italic',
-  'h-barred',
-  'hz-crossed',
-  'psi-tail',
-  'paren-dot',
-  'e-umlaut',
-  'omega-macron',
-  'star-hollow',
-  'question-upside',
-  'copyright',
-  'omega-hook',
-  'zhe',
-  'ezh-reversed',
-  'be-cyrillic',
-  'pilcrow',
-  'hard-sign',
-  'dots',
-  'psi',
-  'c-dot',
-  'ze-cedilla',
-  'star-solid',
-  'star-four',
-  'ae',
-  'i-macron',
-  'omega',
+  'forked-stem',
+  'zigzag-dot',
+  'double-arc',
+  'eye-slit',
+  'coil',
+  'down-triangle-dot',
+  'split-ring',
+  'stepped-hook',
+  'slant-bars',
+  'ringed-stem',
+  'brackets-dot',
+  'tent-curl',
+  'linked-loops',
+  'half-disc-bars',
+  'x-dots',
+  'angle-arc',
+  'nested-corners',
+  'wave-dots',
+  'diamond-stem',
+  'hex-bar',
+  'struck-s',
+  'twin-wedges',
+  'asterisk',
+  'three-rings',
+  'back-hooks',
+  'crescent-bar',
+  'corner-ticks-dot',
 ] as const;
 
 export type SymbolId = (typeof KEYPAD_SYMBOLS)[number];
 
 /**
- * The SIX reference columns, transcribed verbatim from the GDD Module 3:
- * Keypads table. `KEYPAD_COLUMNS[c]` is column c's seven symbol ids in
- * TOP-TO-BOTTOM order (index 0 = top). The order is load-bearing — it IS the
- * press order. Distinct symbols recur across columns (e.g. lambda-italic in
- * cols 1/3, hard-sign in cols 4/5), but no two columns share more than 3
+ * The SIX reference columns (GDD Module 3: Keypads). The column STRUCTURE —
+ * which positions share a symbol across columns — follows the classic layout;
+ * the symbols themselves are this game's own drawings. `KEYPAD_COLUMNS[c]` is
+ * column c's seven symbol ids in TOP-TO-BOTTOM order (index 0 = top). The order is load-bearing — it IS the
+ * press order. Distinct symbols recur across columns (e.g. double-arc in cols 1/3,
+ * wave-dots in cols 4/5), but no two columns share more than 3
  * symbols (< KEY_COUNT) — the invariant that makes every 4-subset's solution
  * column unambiguous (AC1). A pinned test asserts the pairwise overlap stays
  * below KEY_COUNT; generation additionally verifies uniqueness per instance.
@@ -88,56 +88,18 @@ export type SymbolId = (typeof KEYPAD_SYMBOLS)[number];
  */
 export const KEYPAD_COLUMNS: ReadonlyArray<ReadonlyArray<SymbolId>> = [
   // Col 1
-  ['q-mirror', 'lambda-serif', 'lambda-italic', 'h-barred', 'hz-crossed', 'psi-tail', 'paren-dot'],
+  ['forked-stem', 'zigzag-dot', 'double-arc', 'eye-slit', 'coil', 'down-triangle-dot', 'split-ring'],
   // Col 2
-  ['e-umlaut', 'q-mirror', 'paren-dot', 'omega-macron', 'star-hollow', 'psi-tail', 'question-upside'],
+  ['stepped-hook', 'forked-stem', 'split-ring', 'slant-bars', 'ringed-stem', 'down-triangle-dot', 'brackets-dot'],
   // Col 3
-  ['copyright', 'omega-hook', 'omega-macron', 'zhe', 'ezh-reversed', 'lambda-italic', 'star-hollow'],
+  ['tent-curl', 'linked-loops', 'slant-bars', 'half-disc-bars', 'x-dots', 'double-arc', 'ringed-stem'],
   // Col 4
-  ['be-cyrillic', 'pilcrow', 'hard-sign', 'hz-crossed', 'zhe', 'question-upside', 'dots'],
+  ['angle-arc', 'nested-corners', 'wave-dots', 'coil', 'half-disc-bars', 'brackets-dot', 'diamond-stem'],
   // Col 5
-  ['psi', 'dots', 'hard-sign', 'c-dot', 'pilcrow', 'ze-cedilla', 'star-solid'],
+  ['hex-bar', 'diamond-stem', 'wave-dots', 'struck-s', 'nested-corners', 'twin-wedges', 'asterisk'],
   // Col 6
-  ['be-cyrillic', 'e-umlaut', 'star-four', 'ae', 'psi', 'i-macron', 'omega'],
+  ['angle-arc', 'stepped-hook', 'three-rings', 'back-hooks', 'hex-bar', 'crescent-bar', 'corner-ticks-dot'],
 ] as const;
-
-/**
- * Symbol id → { glyph, label }. PURELY a rendering/description concern (the
- * logic never reads it) — the single swap point for the AC3 glyph asset. Ships
- * with the GDD's closest-Unicode approximations (a stopgap; the authoritative
- * visuals are the manual PDF page 7). `label` is the closest natural
- * description, so a player can name the symbol under time pressure and the
- * manual/Defuser stay describable even where a font lacks the glyph.
- */
-export const KEYPAD_SYMBOL_GLYPHS: Record<SymbolId, { readonly glyph: string; readonly label: string }> = {
-  'q-mirror': { glyph: 'Ϙ', label: 'mirrored Q' },
-  'lambda-serif': { glyph: 'Ѧ', label: 'A with three legs' },
-  'lambda-italic': { glyph: 'λ', label: 'lambda' },
-  'h-barred': { glyph: 'Ϟ', label: 'lightning bolt' },
-  'hz-crossed': { glyph: 'Ѭ', label: 'H joined to a three-legged A' },
-  'psi-tail': { glyph: 'ϗ', label: 'curly x with a tail' },
-  'paren-dot': { glyph: 'Ͽ', label: 'backwards C with dot' },
-  'e-umlaut': { glyph: 'Ӭ', label: 'backwards E with dots' },
-  'omega-macron': { glyph: 'Ҩ', label: 'loopy spiral' },
-  'star-hollow': { glyph: '☆', label: 'hollow star' },
-  'question-upside': { glyph: '¿', label: 'upside-down question mark' },
-  copyright: { glyph: '©', label: 'copyright' },
-  'omega-hook': { glyph: 'Ѽ', label: 'round w with a hat' },
-  zhe: { glyph: 'Җ', label: 'butterfly with a tail' },
-  'ezh-reversed': { glyph: 'Ԇ', label: '3 with a tail' },
-  'be-cyrillic': { glyph: 'б', label: 'balloon (be)' },
-  pilcrow: { glyph: '¶', label: 'paragraph mark' },
-  'hard-sign': { glyph: 'Ѣ', label: 'b with a crossbar' },
-  dots: { glyph: 'ټ', label: 'smile with two dots' },
-  psi: { glyph: 'Ψ', label: 'trident (psi)' },
-  'c-dot': { glyph: 'Ͼ', label: 'C with dot inside' },
-  'ze-cedilla': { glyph: 'Ѯ', label: 'squiggly 3 with horns' },
-  'star-solid': { glyph: '★', label: 'solid star' },
-  'star-four': { glyph: '҂', label: 'slanted hash mark' },
-  ae: { glyph: 'æ', label: 'ae ligature' },
-  'i-macron': { glyph: 'Ҋ', label: 'backwards N with hat and tail' },
-  omega: { glyph: 'Ω', label: 'omega' },
-};
 
 export interface KeypadsState {
   /** `keys[i]` is the symbol id shown on grid position i (0=TL,1=TR,2=BL,3=BR). */

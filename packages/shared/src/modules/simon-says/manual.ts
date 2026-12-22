@@ -11,7 +11,8 @@ const TEXT = {
       'The module flashes a growing sequence of coloured buttons. Translate ' +
       'each flash to the colour you must press using the correct table below, ' +
       'then press them in order. Enter the whole sequence correctly and it ' +
-      'grows by one flash; complete the final flash to disarm. A wrong press ' +
+      'grows by one flash; complete the final flash (three to five in all) to ' +
+      'disarm. A wrong press ' +
       'is a strike and the sequence replays from the start.',
     chooseBody:
       'Choose the table by the serial number: use Table A if the serial ' +
@@ -36,7 +37,7 @@ const TEXT = {
     intro:
       '模块会闪烁一段不断变长的彩色按钮序列。用下面正确的表格把每一次闪烁' +
       '「翻译」成你应当按下的颜色，然后按顺序依次按下。整段序列输入正确后它会' +
-      '增加一次闪烁；完成最后一次闪烁即可拆除。按错会记一次失误(strike)，' +
+      '增加一次闪烁；完成最后一次闪烁（共三到五次）即可拆除。按错会记一次失误(strike)，' +
       '序列从头重放。',
     chooseBody:
       '根据序列号选择表格：若序列号「含有」元音字母（A、E、I、O、U）用表 A，' +

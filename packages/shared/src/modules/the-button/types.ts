@@ -8,11 +8,17 @@
  *
  * The information asymmetry, pure-logic-in-shared, and recompute-at-interaction
  * (never store the answer) conventions all follow the wires walking skeleton
- * (Story 5.3). The one new wrinkle is the LIVE TIMER: a held button solves only
- * when released at a matching displayed digit. The clock never enters the
- * reducer as a wall-clock read — the displayed digits ride in on the RELEASE
- * action (see ButtonAction), so the reducer stays pure (project-context:
- * "pass time as state input").
+ * (Story 5.3). Two wrinkles are TIME:
+ *  - TAP vs HOLD is judged by how long the button stayed down: shorter than
+ *    HOLD_THRESHOLD_MS is a tap, anything longer is a hold. Doing the other one
+ *    is a strike.
+ *  - A held button solves only when released while the countdown shows the
+ *    strip's digit.
+ * The clock never enters the reducer as a wall-clock read: every PRESS/RELEASE
+ * carries its instant `at` (server-clock epoch ms) and RELEASE carries the
+ * displayed `timerDigits`. In a real round the SERVER stamps both (moduleHandlers),
+ * overriding the client, so the reducer stays pure (project-context: "pass time
+ * as state input") and the client cannot fake either.
  */
 
 import type { BombContext } from '../../types/index.js';
@@ -27,6 +33,13 @@ export type ButtonColor = (typeof BUTTON_COLORS)[number];
 /** The four printed labels (GDD). The decision rules reference Abort/Detonate/Hold. */
 export const BUTTON_LABELS = ['Abort', 'Detonate', 'Hold', 'Press'] as const;
 export type ButtonLabel = (typeof BUTTON_LABELS)[number];
+
+/**
+ * A press held at least this long counts as a HOLD; a shorter one is a TAP
+ * ("press and immediately release"). The strip only lights once a press has
+ * lasted this long, so a tap never reveals it.
+ */
+export const HOLD_THRESHOLD_MS = 500;
 
 /** Release-strip colours (GDD release table). */
 export const STRIP_COLORS = ['blue', 'white', 'yellow', 'red'] as const;
@@ -48,10 +61,16 @@ export const BUTTON_COLOR_LABELS: Readonly<Record<ButtonColor | StripColor, stri
 export interface ButtonState {
   readonly color: ButtonColor;
   readonly label: ButtonLabel;
-  /** The strip that lights up while the button is held (revealed on PRESS). */
+  /** The strip that lights up while the button is held (after HOLD_THRESHOLD_MS). */
   readonly stripColor: StripColor;
-  /** True between a PRESS and its RELEASE — the strip is visible while held. */
+  /** True between a PRESS and its RELEASE. */
   readonly held: boolean;
+  /**
+   * Server-clock instant (epoch ms) of the PRESS that is still held, else null.
+   * RELEASE measures the press length from it; the view lights the strip once
+   * HOLD_THRESHOLD_MS has passed since it.
+   */
+  readonly heldSince: number | null;
   /**
    * Public bomb context (serial / batteries / ports / indicators) — all
    * visible on the bomb face, NOT secret. The reducer recomputes the correct
@@ -65,13 +84,14 @@ export interface ButtonState {
 /**
  * Defuser actions. The input layer (modulePressHoldHandlers) NEVER measures
  * hold duration — it emits PRESS on pointer-down and RELEASE on pointer-up, and
- * the reducer judges what the pair meant (interaction.ts contract). RELEASE
- * carries the digits currently shown on the timer LCD; the reducer checks "a 4
- * in any position" as a pure `digits.includes(n)`.
+ * the reducer judges what the pair meant (interaction.ts contract) from their
+ * `at` instants. RELEASE carries the digits shown on the timer LCD at `at`; the
+ * reducer checks "a 4 in any position" as a pure `digits.includes(n)`. In a real
+ * round the server overwrites `at` and `timerDigits` (see moduleHandlers).
  */
 export type ButtonAction =
-  | { type: 'PRESS' }
-  | { type: 'RELEASE'; timerDigits: number[] };
+  | { type: 'PRESS'; at: number }
+  | { type: 'RELEASE'; at: number; timerDigits: number[] };
 
 /** Lifecycle action forwarded whole by the bomb reducer (see types/actions.ts). */
 export type ButtonReset = { type: 'MODULE_RESET' };
@@ -80,8 +100,11 @@ export type ButtonReset = { type: 'MODULE_RESET' };
 export function isButtonAction(action: unknown): action is ButtonAction | ButtonReset {
   if (typeof action !== 'object' || action === null || !('type' in action)) return false;
   const type = (action as { type: unknown }).type;
-  if (type === 'MODULE_RESET' || type === 'PRESS') return true;
-  if (type !== 'RELEASE') return false;
+  if (type === 'MODULE_RESET') return true;
+  if (type !== 'PRESS' && type !== 'RELEASE') return false;
+  const at = (action as { at?: unknown }).at;
+  if (typeof at !== 'number' || !Number.isFinite(at)) return false;
+  if (type === 'PRESS') return true;
   const digits = (action as { timerDigits?: unknown }).timerDigits;
   return Array.isArray(digits) && digits.every((d) => typeof d === 'number');
 }

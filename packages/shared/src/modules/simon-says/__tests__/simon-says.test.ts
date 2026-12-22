@@ -4,7 +4,8 @@ import {
   SIMON_SAYS_MODULE_ID,
   SIMON_COLORS,
   SIMON_COLOR_LABELS,
-  SIMON_SEQUENCE_LENGTH,
+  SIMON_MAX_SEQUENCE_LENGTH,
+  SIMON_MIN_SEQUENCE_LENGTH,
   isSimonSaysAction,
   type SimonColor,
   type SimonSaysAction,
@@ -144,14 +145,19 @@ describe('generateSimonSays', () => {
     expect(generateSimonSays(42, VOWEL_CTX)).toEqual(generateSimonSays(42, VOWEL_CTX));
   });
 
-  it('produces a fixed-length sequence of valid colours, at stage 1 / progress 0', () => {
+  it('produces a 3–5 flash sequence of valid colours, at stage 1 / progress 0', () => {
+    const lengths = new Set<number>();
     for (let seed = 0; seed < 100; seed++) {
       const state = generateSimonSays(seed, VOWEL_CTX);
-      expect(state.sequence).toHaveLength(SIMON_SEQUENCE_LENGTH);
+      lengths.add(state.sequence.length);
+      expect(state.sequence.length).toBeGreaterThanOrEqual(SIMON_MIN_SEQUENCE_LENGTH);
+      expect(state.sequence.length).toBeLessThanOrEqual(SIMON_MAX_SEQUENCE_LENGTH);
       expect(state.stage).toBe(1);
       expect(state.progress).toBe(0);
       for (const c of state.sequence) expect(SIMON_COLORS).toContain(c);
     }
+    // Every length from 3 to 5 actually occurs.
+    expect([...lengths].sort()).toEqual([3, 4, 5]);
   });
 
   it('varies across seeds (not a constant sequence)', () => {

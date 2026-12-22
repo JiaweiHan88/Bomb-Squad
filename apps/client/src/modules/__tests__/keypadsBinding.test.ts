@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEYPADS_MODULE_ID, KEYPAD_COLUMNS, KEYPAD_SYMBOL_GLYPHS } from '@bomb-squad/shared';
+import { KEYPADS_MODULE_ID, KEYPAD_COLUMNS, KEYPAD_SYMBOL_ART } from '@bomb-squad/shared';
 import { KEYPADS_MODULE, SANDBOX_MODULES } from '../index.js';
 import { getModuleRenderer } from '../registry.js';
 
@@ -20,14 +20,11 @@ describe('keypads client binding', () => {
     expect(typeof KEYPADS_MODULE.reduce).toBe('function');
     const pages = KEYPADS_MODULE.getManualPages();
     expect(pages[0].chapterId).toBe(KEYPADS_MODULE_ID);
-    // the table renders the six reference columns as glyphs
-    const table = pages[0].sections.find((s) => s.table)?.table;
-    // exactly six reference-column headers, no phantom spacer (TD-9); the last
-    // column opts out of the viewer's right-align rule via presentation metadata
-    expect(table?.headers).toEqual(['Col 1', 'Col 2', 'Col 3', 'Col 4', 'Col 5', 'Col 6']);
-    expect(table?.rightAlignLastColumn).toBe(false);
-    const col0 = table?.rows.map((row) => row[0]);
-    expect(col0).toEqual(KEYPAD_COLUMNS[0].map((id) => KEYPAD_SYMBOL_GLYPHS[id].glyph));
+    // the manual draws the six reference columns from the shared symbol art
+    const grid = pages[0].sections.find((s) => s.symbolGrid)?.symbolGrid;
+    expect(grid?.headers).toEqual(['Col 1', 'Col 2', 'Col 3', 'Col 4', 'Col 5', 'Col 6']);
+    const col0 = grid?.rows.map((row) => row[0].label);
+    expect(col0).toEqual(KEYPAD_COLUMNS[0].map((id) => KEYPAD_SYMBOL_ART[id].label));
   });
 
   it('is listed for the sandbox picker', () => {
