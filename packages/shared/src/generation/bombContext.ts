@@ -6,16 +6,16 @@ import { makeSeededRng } from '../seeding/index.js';
  * convention). Vowels A/E/I/U remain in the set so Simon Says' "serial contains
  * a vowel" branch is reachable in both outcomes.
  */
-const SERIAL_LETTERS = 'ABCDEFGHIJKLMNPQRSTUVWXZ';
-const SERIAL_LENGTH = 6;
+export const SERIAL_LETTERS = 'ABCDEFGHIJKLMNPQRSTUVWXZ';
+export const SERIAL_LENGTH = 6;
 
 /** Full sample space for indicators (the 11 IndicatorLabel union members). */
-const INDICATOR_LABELS: readonly IndicatorLabel[] = [
+export const INDICATOR_LABELS: readonly IndicatorLabel[] = [
   'SND', 'CLR', 'CAR', 'IND', 'FRQ', 'SIG', 'NSA', 'MSA', 'TRN', 'BOB', 'FRK',
 ];
 
 /** Full sample space for ports (the 6 PortType union members). */
-const PORT_TYPES: readonly PortType[] = [
+export const PORT_TYPES: readonly PortType[] = [
   'DVI-D', 'Parallel', 'PS/2', 'RJ-45', 'Serial', 'Stereo RCA',
 ];
 
@@ -30,8 +30,8 @@ const PORT_TYPES: readonly PortType[] = [
  * Per-difficulty range tuning is a GDD [ASSUMPTION: pending playtesting] — V1
  * ships one range for all tiers; do not build tiered ranges here.
  */
-const MAX_BATTERIES = 8;
-const MAX_INDICATORS = 6;
+export const MAX_BATTERIES = 8;
+export const MAX_INDICATORS = 6;
 const MAX_PORTS = PORT_TYPES.length; // 6 — the full distinct set
 
 /** Inclusive integer in [min, max] from the supplied seeded rng. */

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ErrorPayload, TeamId } from '@bomb-squad/shared';
-import { CHAPTER_IDS } from '@bomb-squad/shared';
 import { useGameStore } from '../store/gameStore.js';
 import { useUiStore } from '../store/uiStore.js';
 import { getSocket } from '../net/socket.js';
@@ -8,8 +7,7 @@ import ConfirmButton from './ConfirmButton.js';
 import Button from './Button.js';
 import { selectIsFacilitator } from './selectors.js';
 import ManualViewer from '../manual/ManualViewer.js';
-import { buildChapters } from '../manual/chapters.js';
-import { MANUAL_MODULES } from '../modules/index.js';
+import { buildRoundManualChapters } from '../manual/roundManual.js';
 import { upcomingDefuserId } from './rotation.js';
 import PrepBombView from './PrepBombView.js';
 import {
@@ -60,18 +58,12 @@ export default function Preparation() {
   const [startError, setStartError] = useState<string | null>(null);
 
   // getManualPages() is pure and the registry is import-time static — rebuild
-  // only when the manual language changes. Filter to the 11 real chapters (drop
+  // only when the manual language changes. Filter to the 11 real chapters + the casing appendix (drop
   // sandbox-only `dev-demo`) so chapter numbers here match the active round's
   // manual exactly (review 9.1 — the numbers players memorise in preparation
   // must survive into the round).
   const manualLocale = useUiStore((s) => s.manualLocale);
-  const chapters = useMemo(
-    () =>
-      buildChapters(MANUAL_MODULES.flatMap((m) => m.getManualPages(manualLocale))).filter((c) =>
-        (CHAPTER_IDS as readonly string[]).includes(c.chapterId),
-      ),
-    [manualLocale],
-  );
+  const chapters = useMemo(() => buildRoundManualChapters(manualLocale), [manualLocale]);
 
   // ROUND_START has no ack — rejections arrive as typed ERRORs. Only
   // start-class codes paint the banner; cleared on the facilitator's own

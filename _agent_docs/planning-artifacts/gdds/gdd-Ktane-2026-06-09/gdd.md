@@ -171,6 +171,8 @@ Every bomb has the following metadata used across multiple modules:
 - **Indicators** — labelled lit/unlit lights on the casing. Labels: SND, CLR, CAR, IND, FRQ, SIG, NSA, MSA, TRN, BOB, FRK.
 - **Ports** — DVI-D, Parallel, PS/2, RJ-45, Serial, Stereo RCA.
 
+**Manual appendix.** The manual ends with a reference chapter, "Appendix: Bomb Casing" (`packages/shared/src/manual/edgework.ts`), that says where each of these sits on the chassis and how to read it: the serial sticker on the right end, the battery tray and indicator chips on the top face, the port plates underneath; lit means a warm-white light, unlit a dark-grey one. Its ranges and label lists come from the same constants bomb generation uses. It is not a module chapter: Asymmetric Expert roles deal out only the 11 module chapters, and every Expert also gets the appendix.
+
 ---
 
 #### Module 1: Wires

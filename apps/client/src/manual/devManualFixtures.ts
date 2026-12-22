@@ -1,5 +1,6 @@
 import type { ManualPage } from '@bomb-squad/shared';
 import {
+  getEdgeworkManualPages,
   getWiresManualPages,
   getButtonManualPages,
   getPasswordsManualPages,
@@ -79,4 +80,6 @@ export const DEV_MANUAL_PAGES: ManualPage[] = [
   // all 9 maze diagrams (walls + markers) render from the same MAZE_LAYOUTS the
   // reducer reads, via the additive ManualSection.mazes structured field.
   ...getMazesManualPages(),
+  // Appendix: the bomb-casing reference (serial, batteries, indicators, ports).
+  ...getEdgeworkManualPages(),
 ];
