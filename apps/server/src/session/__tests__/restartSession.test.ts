@@ -77,6 +77,7 @@ describe('restartSession', () => {
       cumulativeTimeMs: 0,
       roundTimesMs: [],
       roundOutcomes: [],
+      roundModules: [],
       equalisationRoundsPlayed: 0,
     });
     expect(next.pausedAt).toBeNull();

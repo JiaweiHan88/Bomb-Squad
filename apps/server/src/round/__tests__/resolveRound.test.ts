@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
-import type { RoundState, SessionState, TeamId, TimerState } from '@bomb-squad/shared';
+import type { BombState, RoundState, SessionState, TeamId, TimerState } from '@bomb-squad/shared';
 import { createMemoryRedisStore, noopLog, type MemoryRedisStore } from '../../handlers/__tests__/testSocketServer.js';
 import type { SessionIOServer } from '../../handlers/sessionHandlers.js';
-import { roundKey, sessionKey, timerKey } from '../../state/keys.js';
+import { bombKey, roundKey, sessionKey, timerKey } from '../../state/keys.js';
 import { createSessionState } from '../../session/createSession.js';
 import { rebaseForStrike, startSegment } from '../../timer/timerCore.js';
 import { onBombDefused, onThirdStrike, resolveRound, type ResolveRoundDeps } from '../resolveRound.js';
@@ -256,6 +256,62 @@ describe('resolveRound — per-team outcomes + retry better-of-two (Story 8.8)',
     await markRetry(h);
     await expect(resolveRound(h.deps, SID, 'A', 'defused', 30_000)).resolves.toBeUndefined();
     expect((await loadSession(h))!.teams.A!.roundTimesMs).toEqual([30_000]); // appended fallback
+  });
+});
+
+describe('resolveRound — module tally (playtest 2026-12-22)', () => {
+  /** Seed team A's bomb with `solved` of `total` modules solved. */
+  const seedBomb = async (h: Harness, solved: number, total: number) => {
+    const bomb = {
+      context: {},
+      modules: Array.from({ length: total }, (_, i) => ({
+        moduleId: 'wires',
+        status: i < solved ? 'solved' : 'armed',
+        data: {},
+      })),
+      strikes: 3,
+      solved: false,
+    } as unknown as BombState;
+    await h.store.setJSON(bombKey(SID, 'A'), bomb);
+  };
+  const markRetry = async (h: Harness) => {
+    const round = (await loadRound(h))!;
+    await h.store.setJSON(roundKey(SID, ROUND_NUMBER), { ...round, retry: true });
+  };
+
+  it('records solved/total in lock-step with roundTimesMs on a failed round', async () => {
+    const h = await makeHarness({ timer: startSegment(TIMER_MS, 0) });
+    await seedBomb(h, 4, 7);
+    await resolveRound(h.deps, SID, 'A', 'exploded', 90_000);
+    const team = (await loadSession(h))!.teams.A!;
+    expect(team.roundModules).toEqual([{ solved: 4, total: 7 }]);
+    expect(team.roundModules!.length).toBe(team.roundTimesMs.length);
+  });
+
+  it('records null when the bomb cannot be read, and pads a pre-tally history with null', async () => {
+    // Seeded history (cumulative 60s) predates tallies → no roundModules at all.
+    const h = await makeHarness({ timer: startSegment(TIMER_MS, 0), cumulativeTimeMs: 60_000 });
+    await resolveRound(h.deps, SID, 'A', 'time-expired', TIMER_MS + 1);
+    expect((await loadSession(h))!.teams.A!.roundModules).toEqual([null, null]);
+  });
+
+  it('a better retry replaces the tally with its own; a worse one keeps the old', async () => {
+    const better = await makeHarness({ timer: startSegment(TIMER_MS, 0), cumulativeTimeMs: TIMER_MS });
+    await seedBomb(better, 7, 7);
+    await markRetry(better);
+    await resolveRound(better.deps, SID, 'A', 'defused', 100_000);
+    expect((await loadSession(better))!.teams.A!.roundModules).toEqual([{ solved: 7, total: 7 }]);
+
+    const worse = await makeHarness({ timer: startSegment(TIMER_MS, 0), cumulativeTimeMs: 40_000 });
+    const s = (await loadSession(worse))!;
+    await worse.store.setJSON(sessionKey(SID), {
+      ...s,
+      teams: { A: { ...s.teams.A!, roundModules: [{ solved: 5, total: 5 }] } },
+    });
+    await seedBomb(worse, 1, 5);
+    await markRetry(worse);
+    await resolveRound(worse.deps, SID, 'A', 'time-expired', TIMER_MS + 1);
+    expect((await loadSession(worse))!.teams.A!.roundModules).toEqual([{ solved: 5, total: 5 }]);
   });
 });
 

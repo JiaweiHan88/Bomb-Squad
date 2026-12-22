@@ -30,10 +30,17 @@ const TRIANGLE_INK = '#D8402F'; // red triangle (target)
 const ARROW_CAP = '#2A2732';
 const ARROW_INK = '#E5DDC9';
 
-const CELL = 0.062; // centre-to-centre cell spacing
+// Layout budget. The bay faceplate is 0.8 × 0.55 and ModuleBay mounts this view
+// 0.04 BELOW the plate centre, so the view re-centres itself (BODY_Y) and fits
+// a cross of grid + four arrows inside ±0.275 vertically. With the old 0.062
+// cell and 0.26 arrow ring the ▲ overlapped the MOD-NN tag row and the ▼ hung
+// off the plate's bottom edge (playtest 2026-12-22).
+const BODY_Y = 0.04; // cancels ModuleBay's −0.04 renderer offset
+const CELL = 0.052; // centre-to-centre cell spacing → panel half-height 0.171
 const HALF = (6 - 1) / 2; // grid centre offset in cells (2.5)
-const CELL_SQUARE = 0.04; // rendered cell footprint
-const ARROW_R = 0.26; // arrow ring radius from grid centre
+const CELL_SQUARE = 0.034; // rendered cell footprint
+const ARROW_R = 0.228; // arrow ring radius from grid centre
+const ARROW_CAP_SIZE = 0.075; // ▲ spans 0.19–0.266, inside the 0.275 plate edge
 
 /** Cell (col,row) → local [x, y]. Row 0 is the TOP (world +y). */
 function cellXY(x: number, y: number): [number, number] {
@@ -86,7 +93,7 @@ export function MazesDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
     moduleClickHandlers(() => dispatchModuleAction(moduleIndex, { type: 'MOVE', direction }));
 
   return (
-    <group>
+    <group position={[0, BODY_Y, 0]}>
       {/* Dark maze panel behind the grid. */}
       <mesh position={[0, 0, 0]}>
         <boxGeometry args={[6 * CELL + 0.03, 6 * CELL + 0.03, 0.02]} />
@@ -118,7 +125,7 @@ export function MazesDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
       {/* Red triangle — the target. */}
       <Text
         font="/fonts/jetbrains-mono-700.ttf"
-        fontSize={0.05}
+        fontSize={0.042}
         color={TRIANGLE_INK}
         anchorX="center"
         anchorY="middle"
@@ -145,12 +152,12 @@ export function MazesDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
           {...move(direction)}
         >
           <mesh>
-            <boxGeometry args={[0.09, 0.09, 0.03]} />
+            <boxGeometry args={[ARROW_CAP_SIZE, ARROW_CAP_SIZE, 0.03]} />
             <meshStandardMaterial color={ARROW_CAP} />
           </mesh>
           <Text
             font="/fonts/jetbrains-mono-700.ttf"
-            fontSize={0.055}
+            fontSize={0.046}
             color={ARROW_INK}
             anchorX="center"
             anchorY="middle"

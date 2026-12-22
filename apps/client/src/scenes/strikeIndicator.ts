@@ -53,7 +53,7 @@ export function strikeLedVisual(dotIndex: 0 | 1, strikes: StrikeCount): SolveLed
 // pair reads as one instrument cluster at the overview pose.
 
 /** Housing box [w, h, d] (mutable tuple type matches CHASSIS_SIZE / R3F args). */
-export const STRIKE_HOUSING_SIZE: [number, number, number] = [0.36, 0.55, 0.16];
+export const STRIKE_HOUSING_SIZE: [number, number, number] = [0.36, 0.62, 0.16];
 /** Housing centre x — adjacent right of the timer housing with a 0.09 gap. */
 export const STRIKE_HOUSING_CENTER_X = 0.82;
 /** Footprint on the top face, for overlap tests. */

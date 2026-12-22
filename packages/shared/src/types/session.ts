@@ -33,6 +33,12 @@ export interface PlayerInfo {
   isReady: boolean;
 }
 
+/** Modules solved out of the bomb's total, recorded when a team's round ends. */
+export interface RoundModuleTally {
+  solved: number;
+  total: number;
+}
+
 export interface TeamState {
   teamId: TeamId;
   /** Player IDs in join/relay order. */
@@ -75,6 +81,15 @@ export interface TeamState {
    * `'defused' | 'exploded' | 'time-expired'`. Empty `[]` at every construction site.
    */
   roundOutcomes: RoundOutcome[];
+  /**
+   * Per-round module tally (playtest 2026-12-22), lock-step with `roundTimesMs`:
+   * how many of the bomb's modules were solved when the round ended. Two failed
+   * rounds score the same full-timer penalty, so this is what tells a near-miss
+   * from a wipe on the scoreboards. `null` where the bomb could not be read.
+   * Optional: sessions persisted before it existed have none (readers treat a
+   * missing entry as unknown).
+   */
+  roundModules?: (RoundModuleTally | null)[];
   /**
    * Number of odd-team equalisation rounds this team has played (Story 8.9, FR44).
    * A shorter team owes `max(teamA.len, teamB.len) - this.relayOrder.length`

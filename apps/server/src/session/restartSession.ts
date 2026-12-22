@@ -31,6 +31,7 @@ export function restartSession(state: SessionState): SessionState {
       cumulativeTimeMs: 0,
       roundTimesMs: [],
       roundOutcomes: [],
+      roundModules: [],
       equalisationRoundsPlayed: 0,
     };
   }

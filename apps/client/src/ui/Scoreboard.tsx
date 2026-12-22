@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ErrorPayload, TeamId, TeamState } from '@bomb-squad/shared';
-import { isRelayComplete, equalisationRoundsOwed, selectActiveTeam } from '@bomb-squad/shared';
+import { isRelayComplete, equalisationRoundsOwed, selectActiveTeam, standingsLeader } from '@bomb-squad/shared';
 import { useGameStore } from '../store/gameStore.js';
 import { getSocket } from '../net/socket.js';
 import { formatTimerDisplay } from '../scenes/timerLcd.js';
@@ -8,6 +8,7 @@ import ConfirmButton from './ConfirmButton.js';
 import Button from './Button.js';
 import PauseOverlay from './PauseOverlay.js';
 import RoundOutcomeMark from './RoundOutcomeMark.js';
+import RoundModuleTally from './RoundModuleTally.js';
 import { selectIsFacilitator } from './selectors.js';
 import {
   SCOREBOARD_EYEBROW,
@@ -56,30 +57,6 @@ const ADVANCE_ERROR_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Provisional leader for the preview (Story 8.6): the team with the strictly
- * lowest cumulative time among teams that have recorded at least one round.
- * Mirrors the server's `buildScoreboard`. Undefined on a tie / no rounds played.
- * Derived from `session.teams` so it is correct on reconnect (no SCOREBOARD
- * event needed). NOT a session winner — that is Story 8.10.
- */
-function provisionalLeader(teams: TeamState[]): TeamId | undefined {
-  let leader: TeamId | undefined;
-  let best = Infinity;
-  let tied = false;
-  for (const team of teams) {
-    if (team.roundTimesMs.length === 0) continue;
-    if (team.cumulativeTimeMs < best) {
-      best = team.cumulativeTimeMs;
-      leader = team.teamId;
-      tied = false;
-    } else if (team.cumulativeTimeMs === best) {
-      tied = true;
-    }
-  }
-  return tied ? undefined : leader;
-}
-
-/**
  * Between-rounds scoreboard preview (Story 8.6). Shown to ALL roles while
  * `session.status === 'between-rounds'`. The next round does not start
  * automatically — the Facilitator advances with "Start next round"
@@ -119,7 +96,10 @@ export default function Scoreboard() {
   const teams = TEAM_ORDER.map((id) => session.teams[id]).filter(
     (t): t is TeamState => t !== undefined,
   );
-  const leader = provisionalLeader(teams);
+  // Provisional leader (Story 8.6) — the SAME shared rule the server payload and
+  // final scoreboard use: lowest time, then more modules solved. Derived from
+  // `session.teams` so it is right on reconnect (no SCOREBOARD event needed).
+  const leader = standingsLeader(teams);
 
   const advance = () => {
     setAdvanceError(null);
@@ -218,8 +198,11 @@ export default function Scoreboard() {
                       )}
                       {SCOREBOARD_ROUND_LABEL} {i + 1}
                     </span>
-                    <span className="font-mono tabular-nums text-ink-primary">
-                      {formatTimerDisplay(ms)}
+                    <span className="flex items-center gap-4">
+                      <RoundModuleTally tally={team.roundModules?.[i]} />
+                      <span className="font-mono tabular-nums text-ink-primary">
+                        {formatTimerDisplay(ms)}
+                      </span>
                     </span>
                   </li>
                 ))}

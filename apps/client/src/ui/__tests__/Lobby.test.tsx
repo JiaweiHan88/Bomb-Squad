@@ -192,14 +192,15 @@ describe('Lobby — ready gate and Defuser seat', () => {
 });
 
 describe('Lobby — ready state (AC 1)', () => {
-  it("the viewer's own row shows a Ready toggle with aria-pressed from isReady", () => {
+  it('the self-ready strip shows a Mark ready button with aria-pressed from isReady', () => {
     seedFacilitatorLobby(); // self (fac) starts isReady:false
     render(<Lobby />);
-    const toggle = screen.getByRole('button', { name: 'Mark ready' });
+    const strip = screen.getByTestId('self-ready');
+    const toggle = within(strip).getByRole('button', { name: 'Mark ready' });
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('clicking the Ready toggle emits PLAYER_READY with the toggled value', async () => {
+  it('clicking Mark ready emits PLAYER_READY with the toggled value', async () => {
     const user = userEvent.setup();
     seedFacilitatorLobby();
     render(<Lobby />);
@@ -207,7 +208,7 @@ describe('Lobby — ready state (AC 1)', () => {
     expect(mock.emit).toHaveBeenCalledWith('PLAYER_READY', { isReady: true });
   });
 
-  it('a self row that is already ready shows the pressed toggle and emits false next', async () => {
+  it('a ready viewer gets a pressed Undo ready button that emits false next', async () => {
     const user = userEvent.setup();
     const session = makeSession({
       players: {
@@ -217,13 +218,13 @@ describe('Lobby — ready state (AC 1)', () => {
     });
     useGameStore.setState({ session, myPlayerId: 'fac' });
     render(<Lobby />);
-    const toggle = screen.getByRole('button', { name: 'Ready' });
+    const toggle = screen.getByRole('button', { name: 'Undo ready' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await user.click(toggle);
     expect(mock.emit).toHaveBeenCalledWith('PLAYER_READY', { isReady: false });
   });
 
-  it('ready indicators reflect the snapshot on other rows', () => {
+  it('every row shows its ready status from the snapshot, never as a control', () => {
     const session = makeSession({
       players: {
         fac: makePlayer({ playerId: 'fac', displayName: 'Faci', role: 'facilitator' }),
@@ -234,13 +235,13 @@ describe('Lobby — ready state (AC 1)', () => {
     useGameStore.setState({ session, myPlayerId: 'fac' });
     render(<Lobby />);
 
-    // Self (fac) is not ready → shows the "Mark ready" toggle, not a "Ready" badge.
-    // Only Maya (p1) is ready → exactly one read-only "Ready" indicator.
-    expect(screen.getByText('Ready')).toBeInTheDocument();
-    const mayaRow = screen.getByText('Maya').closest('li')!;
-    expect(within(mayaRow).getByText('Ready')).toBeInTheDocument();
-    const devonRow = screen.getByText('Devon').closest('li')!;
-    expect(within(devonRow).queryByText('Ready')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ready-p1')).toHaveTextContent('Ready');
+    expect(screen.getByTestId('ready-p1')).not.toHaveTextContent('Not ready');
+    expect(screen.getByTestId('ready-p2')).toHaveTextContent('Not ready');
+    // The viewer's own row carries a status pill too; the toggle is only in the strip.
+    expect(screen.getByTestId('ready-fac')).toHaveTextContent('Not ready');
+    const facRow = screen.getByText('Faci').closest('li')!;
+    expect(within(facRow).queryByRole('button', { name: /ready/i })).not.toBeInTheDocument();
   });
 });
 

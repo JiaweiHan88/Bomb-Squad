@@ -51,6 +51,16 @@ describe('buildScoreboard (Story 8.6)', () => {
     expect(sb.winnerTeamId).toBeUndefined();
   });
 
+  it('equal time → the team with more modules solved leads (playtest 2026-12-22)', () => {
+    const sb = buildScoreboard(
+      sessionWith({
+        A: team({ teamId: 'A', cumulativeTimeMs: 300_000, roundTimesMs: [300_000], roundModules: [{ solved: 2, total: 7 }] }),
+        B: team({ teamId: 'B', cumulativeTimeMs: 300_000, roundTimesMs: [300_000], roundModules: [{ solved: 5, total: 7 }] }),
+      }),
+    );
+    expect(sb.winnerTeamId).toBe('B');
+  });
+
   it('a team that has not played a round cannot lead', () => {
     const sb = buildScoreboard(
       sessionWith({

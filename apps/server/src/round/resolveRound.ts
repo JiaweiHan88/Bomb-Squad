@@ -29,9 +29,18 @@
  *    (`timerMs`) so failing is never cheaper than defusing (Jay's decision,
  *    resolving the bugs-epic8:15 fast-fail loophole). Story 8.10 sums this.
  */
-import type { RoundOutcome, RoundState, SessionState, TeamId, TeamState, TimerState } from '@bomb-squad/shared';
+import type {
+  BombState,
+  RoundModuleTally,
+  RoundOutcome,
+  RoundState,
+  SessionState,
+  TeamId,
+  TeamState,
+  TimerState,
+} from '@bomb-squad/shared';
 import type { RedisStore } from '../state/redis.js';
-import { roundKey, sessionKey, timerKey } from '../state/keys.js';
+import { bombKey, roundKey, sessionKey, timerKey } from '../state/keys.js';
 import {
   sessionRoom,
   bombAudience,
@@ -134,6 +143,16 @@ async function resolveRoundCeremony(
   // into cumulativeTimeMs / roundTimesMs; the announcement still uses the real one.
   const scoredElapsedMs = outcome === 'defused' ? displayedElapsedMs : session.config.timerMs;
 
+  // Module tally (playtest 2026-12-22): every failed round scores the same
+  // full-timer penalty, so the scoreboards show how far the team got. The bomb
+  // key outlives resolution (the solving/striking MODULE_INTERACT persists it
+  // before calling here), so this reads the final state. Missing bomb → null.
+  const bomb = await deps.redis.getJSON<BombState>(bombKey(sessionId, teamId));
+  const tally: RoundModuleTally | null =
+    bomb === null
+      ? null
+      : { solved: bomb.modules.filter((m) => m.status === 'solved').length, total: bomb.modules.length };
+
   // (a) Clear the live clock BEFORE announcing. This trips the per-team fence
   // (so a stray re-arm/strike can no longer find a "live" timer and double-fire)
   // and cancels the pending wake — the same del-before-emit reasoning as
@@ -189,8 +208,12 @@ async function resolveRoundCeremony(
   // time) stand. (Retries only happen on failed rounds, so `previous` is a penalty
   // timerMs; a faster successful retry is always strictly better.)
   const idx = team.roundTimesMs.length - 1;
+  // `roundModules` joins the lock-step. A session persisted before it existed
+  // has none: pad with null (unknown) so indexes keep lining up with roundTimesMs.
+  const priorModules = team.roundTimesMs.map((_, i) => team.roundModules?.[i] ?? null);
   let roundTimesMs: number[];
   let roundOutcomes: RoundOutcome[];
+  let roundModules: (RoundModuleTally | null)[];
   let cumulativeTimeMs: number;
   if (round.retry && idx >= 0 && idx < team.roundTimesMs.length) {
     const previous = team.roundTimesMs[idx]!;
@@ -199,6 +222,8 @@ async function resolveRoundCeremony(
     const bestOutcome = newIsBetter ? outcome : (team.roundOutcomes[idx] ?? outcome);
     roundTimesMs = team.roundTimesMs.map((t, i) => (i === idx ? best : t));
     roundOutcomes = team.roundOutcomes.map((o, i) => (i === idx ? bestOutcome : o));
+    // The kept tally belongs to the kept attempt — same rule as the outcome.
+    roundModules = priorModules.map((m, i) => (i === idx ? (newIsBetter ? tally : (m ?? tally)) : m));
     cumulativeTimeMs = team.cumulativeTimeMs + (best - previous); // delta ≤ 0
   } else {
     if (round.retry) {
@@ -211,6 +236,7 @@ async function resolveRoundCeremony(
     }
     roundTimesMs = [...team.roundTimesMs, scoredElapsedMs];
     roundOutcomes = [...team.roundOutcomes, outcome];
+    roundModules = [...priorModules, tally];
     cumulativeTimeMs = team.cumulativeTimeMs + scoredElapsedMs;
   }
 
@@ -222,7 +248,7 @@ async function resolveRoundCeremony(
   // the same round). `openPreparation` no longer advances anything, so this is the
   // only place a pointer moves. Immutable spread; the cumulative time/history
   // update is folded in.
-  let teamUpdate: TeamState = { ...team, cumulativeTimeMs, roundTimesMs, roundOutcomes };
+  let teamUpdate: TeamState = { ...team, cumulativeTimeMs, roundTimesMs, roundOutcomes, roundModules };
   if (!round.retry) {
     if (team.currentDefuserIndex < team.relayOrder.length) {
       teamUpdate = { ...teamUpdate, currentDefuserIndex: team.currentDefuserIndex + 1 };

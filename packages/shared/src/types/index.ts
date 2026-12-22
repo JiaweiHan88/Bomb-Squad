@@ -9,6 +9,7 @@ export type {
   RoundConfig,
   PlayerInfo,
   TeamState,
+  RoundModuleTally,
   SessionState,
 } from './session.js';
 export type { RoundState, RoundOutcome } from './round.js';

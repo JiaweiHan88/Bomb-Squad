@@ -42,12 +42,20 @@ export const PORT_FOOTPRINT: readonly [number, number] = [0.42, 0.3];
 
 const HALF_W = CHASSIS_SIZE[0] / 2;
 const HALF_H = CHASSIS_SIZE[1] / 2;
+const HALF_D = CHASSIS_SIZE[2] / 2;
 
-/** Indicator grid: centred rows in the front half (−z zone) of the top face. */
+/** Indicator grid: centred rows in the back half (−z zone) of the top face,
+ *  behind the timer housing (which stands at z ∈ [−0.16, 0]). The row sits as
+ *  far back as the face allows so the housing does not cover the labels when
+ *  the Defuser looks down from a steep angle (playtest 2026-12-22: at −0.25 the
+ *  housing hid the lower half of every label). Two-row layouts (never generated
+ *  today — MAX_INDICATORS is 6) are pulled forward just enough to stay on the face. */
 const INDICATOR_MAX_PER_ROW = 6;
 const INDICATOR_STEP_X = 0.42;
 const INDICATOR_STEP_Z = 0.18;
-const INDICATOR_CENTER_Z = -0.25;
+const INDICATOR_CENTER_Z = -0.4;
+/** Gap kept between the back row's edge and the chassis back edge. */
+const INDICATOR_EDGE_MARGIN = 0.01;
 
 /** Battery grid: centred rows in the back half (+z zone) of the top face. */
 const BATTERY_MAX_PER_ROW = 8;
@@ -98,6 +106,15 @@ function grid(
   return features;
 }
 
+/** Indicator block centre: as far back as INDICATOR_CENTER_Z, but never so far
+ *  that the back row of a multi-row block would hang off the top face. */
+function indicatorCenterZ(count: number): number {
+  const rows = Math.max(1, Math.ceil(count / INDICATOR_MAX_PER_ROW));
+  const backmost =
+    -HALF_D + INDICATOR_EDGE_MARGIN + INDICATOR_FOOTPRINT[1] / 2 + ((rows - 1) * INDICATOR_STEP_Z) / 2;
+  return Math.max(INDICATOR_CENTER_Z, backmost);
+}
+
 export function computeChassisFeatureLayout(ctx: {
   batteryCount: number;
   indicatorCount: number;
@@ -132,7 +149,7 @@ export function computeChassisFeatureLayout(ctx: {
     batteryTray,
     indicators: grid(
       indicatorCount, HALF_H, 1,
-      INDICATOR_MAX_PER_ROW, INDICATOR_STEP_X, INDICATOR_STEP_Z, INDICATOR_CENTER_Z,
+      INDICATOR_MAX_PER_ROW, INDICATOR_STEP_X, INDICATOR_STEP_Z, indicatorCenterZ(indicatorCount),
     ),
     ports: grid(
       portCount, -HALF_H, -1,

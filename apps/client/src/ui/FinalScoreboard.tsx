@@ -6,6 +6,7 @@ import { getSocket } from '../net/socket.js';
 import { formatTimerDisplay } from '../scenes/timerLcd.js';
 import ConfirmButton from './ConfirmButton.js';
 import RoundOutcomeMark from './RoundOutcomeMark.js';
+import RoundModuleTally from './RoundModuleTally.js';
 import { selectIsFacilitator } from './selectors.js';
 import {
   FINAL_EYEBROW,
@@ -119,8 +120,11 @@ export default function FinalScoreboard() {
                       <RoundOutcomeMark outcome={round.outcome} />
                       {SCOREBOARD_ROUND_LABEL} {i + 1}
                     </span>
-                    <span className="font-mono tabular-nums text-ink-primary">
-                      {formatTimerDisplay(round.elapsedMs)}
+                    <span className="flex items-center gap-4">
+                      <RoundModuleTally tally={round.modules} />
+                      <span className="font-mono tabular-nums text-ink-primary">
+                        {formatTimerDisplay(round.elapsedMs)}
+                      </span>
                     </span>
                   </li>
                 ))}

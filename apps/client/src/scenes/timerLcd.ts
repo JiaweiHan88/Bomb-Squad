@@ -71,8 +71,11 @@ export function lcdGlowIntensity(
 // overlap test in __tests__/timerLcd.test.ts enforces it; two-row layouts
 // would consume the band and need a renegotiation with Story 8.2's ranges.
 
-/** Housing box [w, h, d] (mutable tuple type matches CHASSIS_SIZE / R3F args). */
-export const TIMER_HOUSING_SIZE: [number, number, number] = [1.1, 0.55, 0.16];
+/** Housing box [w, h, d] (mutable tuple type matches CHASSIS_SIZE / R3F args).
+ *  0.62 tall (was 0.55) so the LCD's digits clear the battery cells standing in
+ *  front of it at the overview pose — the upright housing no longer tilts its
+ *  face up over them. */
+export const TIMER_HOUSING_SIZE: [number, number, number] = [1.1, 0.62, 0.16];
 /** Housing footprint on the top face, for overlap tests. */
 export const TIMER_HOUSING_FOOTPRINT = {
   halfWidth: TIMER_HOUSING_SIZE[0] / 2,

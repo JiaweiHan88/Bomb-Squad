@@ -61,9 +61,53 @@ describe('buildFinalScoreboard (Story 8.10, FR45)', () => {
     expect(fb.winnerTeamId).toBe('B');
     // Round-by-round breakdown carries the per-turn outcome icons.
     expect(fb.teams.find((t) => t.teamId === 'A')!.rounds).toEqual([
-      { elapsedMs: 300_000, outcome: 'exploded' },
-      { elapsedMs: 20_000, outcome: 'defused' },
+      { elapsedMs: 300_000, outcome: 'exploded', modules: null },
+      { elapsedMs: 20_000, outcome: 'defused', modules: null },
     ]);
+  });
+
+  it('carries the per-round module tally and breaks an equal-time tie on modules solved', () => {
+    const a = team('A', [{ t: 300_000, o: 'exploded' }]);
+    const b = team('B', [{ t: 300_000, o: 'time-expired' }]);
+    const fb = buildFinalScoreboard(
+      session(
+        { ...a, roundModules: [{ solved: 5, total: 7 }] },
+        { ...b, roundModules: [{ solved: 2, total: 7 }] },
+      ),
+    );
+    expect(fb.teams.find((t) => t.teamId === 'A')!.rounds[0]!.modules).toEqual({ solved: 5, total: 7 });
+    expect(fb.teams.find((t) => t.teamId === 'B')!.rounds[0]!.modules).toEqual({ solved: 2, total: 7 });
+    // Both detonated → equal full-timer penalties; A got further, so A wins.
+    expect(fb.winnerTeamId).toBe('A');
+    expect(fb.isDraw).toBe(false);
+    expect(fb.teams.map((t) => t.teamId)).toEqual(['A', 'B']);
+    expect(fb.teams[0]!.modulesSolved).toBe(5);
+  });
+
+  it('time still beats modules: a faster team wins even with fewer modules solved', () => {
+    const a = team('A', [{ t: 300_000, o: 'exploded' }]);
+    const b = team('B', [{ t: 200_000, o: 'defused' }]);
+    const fb = buildFinalScoreboard(
+      session({ ...a, roundModules: [{ solved: 6, total: 7 }] }, { ...b, roundModules: [{ solved: 3, total: 3 }] }),
+    );
+    expect(fb.winnerTeamId).toBe('B');
+  });
+
+  it('equal time AND equal modules solved is still a draw', () => {
+    const a = team('A', [{ t: 300_000, o: 'exploded' }]);
+    const b = team('B', [{ t: 300_000, o: 'exploded' }]);
+    const fb = buildFinalScoreboard(
+      session({ ...a, roundModules: [{ solved: 2, total: 7 }] }, { ...b, roundModules: [{ solved: 2, total: 7 }] }),
+    );
+    expect(fb.winnerTeamId).toBeUndefined();
+    expect(fb.isDraw).toBe(true);
+  });
+
+  it('unknown tallies (pre-tally rounds) count as 0 solved', () => {
+    const a = team('A', [{ t: 300_000, o: 'exploded' }]);
+    const b = team('B', [{ t: 300_000, o: 'exploded' }]);
+    const fb = buildFinalScoreboard(session({ ...a, roundModules: [null] }, { ...b, roundModules: [{ solved: 1, total: 5 }] }));
+    expect(fb.winnerTeamId).toBe('B');
   });
 
   it('a tie (equal lowest cumulative across two teams) declares NO winner — a draw', () => {

@@ -56,6 +56,7 @@ describe('assignPlayerToTeam', () => {
       cumulativeTimeMs: 0,
       roundTimesMs: [],
       roundOutcomes: [],
+      roundModules: [],
       equalisationRoundsPlayed: 0,
     });
     expect(next.teams.B).toBeUndefined();

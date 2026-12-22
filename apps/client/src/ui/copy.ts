@@ -46,9 +46,14 @@ export const JOIN_NOW = 'Join';
 // Lobby ready + mic check (Story 2.5). Ready is informational/self-toggle; the
 // speaker dot is the lobby's only sanctioned green ("audible"). Names always
 // shown beside the dot (colorblind floor). Connect microcopy reuses VOICE_*.
-export const READY = 'Ready';
 export const MARK_READY = 'Mark ready';
+export const UNDO_READY = 'Undo ready';
 export const READY_INDICATOR = 'Ready';
+export const NOT_READY_INDICATOR = 'Not ready';
+// Self-ready strip at the top of the roster — the one ready control, kept out of
+// the crowded row so it reads as a button and not as a tag.
+export const READY_SELF_PROMPT = 'Set? Mark yourself ready — preparation opens once everyone is.';
+export const READY_SELF_DONE = "You're ready. Waiting on the rest.";
 export const MIC_CHECK_CTA = 'Join mic check';
 // Mic-check connect microcopy — lobby-surface variants (the VOICE_* strings name
 // the Bomb Room, which is the wrong surface for the pre-game lobby mic check).
@@ -120,6 +125,10 @@ export const SCOREBOARD_HEADING = 'Standings';
 export const SCOREBOARD_LEADING = 'Leading';
 export const SCOREBOARD_TOTAL = 'Total';
 export const SCOREBOARD_ROUND_LABEL = 'Round';
+// Modules solved out of the bomb's total for a round (playtest 2026-12-22) — two
+// failed rounds score the same penalty time, so this shows how far each got.
+export const SCOREBOARD_MODULES = (solved: number, total: number): string =>
+  `${solved}/${total} modules`;
 export const ROUND_DEFUSED_LABEL = 'Defused';
 export const ROUND_FAILED_LABEL = 'Detonated';
 // Facilitator advance control — opens the next round's Preparation phase.

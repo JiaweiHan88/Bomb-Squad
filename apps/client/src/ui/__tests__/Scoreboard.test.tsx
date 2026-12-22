@@ -77,6 +77,26 @@ describe('Scoreboard (Story 8.6)', () => {
     expect(screen.queryByTestId('scoreboard-leader-B')).not.toBeInTheDocument();
   });
 
+  it('on equal time the team with more modules solved leads, and each round shows its tally', () => {
+    seedBetweenRounds('p1');
+    const session = useGameStore.getState().session!;
+    useGameStore.setState({
+      session: {
+        ...session,
+        teams: {
+          A: { ...session.teams.A!, cumulativeTimeMs: 600_000, roundTimesMs: [300_000, 300_000], roundModules: [{ solved: 1, total: 7 }, { solved: 2, total: 7 }] },
+          B: { ...session.teams.B!, cumulativeTimeMs: 600_000, roundTimesMs: [300_000, 300_000], roundModules: [{ solved: 4, total: 7 }, null] },
+        },
+      },
+    });
+    render(<Scoreboard />);
+    expect(screen.getByTestId('scoreboard-leader-B')).toHaveTextContent(SCOREBOARD_LEADING);
+    expect(screen.queryByTestId('scoreboard-leader-A')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('scoreboard-round-A-1')).getByText('2/7 modules')).toBeInTheDocument();
+    // An unknown tally renders nothing rather than a misleading 0.
+    expect(within(screen.getByTestId('scoreboard-round-B-1')).queryByText(/modules/)).not.toBeInTheDocument();
+  });
+
   it('facilitator gets a Start-next-round control; advancing emits PREPARATION_OPEN', async () => {
     seedBetweenRounds('fac');
     render(<Scoreboard />);

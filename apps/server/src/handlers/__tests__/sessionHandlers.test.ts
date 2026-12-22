@@ -857,6 +857,7 @@ describe('TEAM_ASSIGN handler', () => {
         cumulativeTimeMs: 0,
         roundTimesMs: [],
         roundOutcomes: [],
+        roundModules: [],
         equalisationRoundsPlayed: 0,
       });
     }

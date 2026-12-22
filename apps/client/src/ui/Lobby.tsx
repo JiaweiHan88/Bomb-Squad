@@ -33,9 +33,12 @@ import {
   UNASSIGNED,
   REMOVE_PLAYER,
   REMOVE_CONFIRM,
-  READY,
   MARK_READY,
+  UNDO_READY,
   READY_INDICATOR,
+  NOT_READY_INDICATOR,
+  READY_SELF_PROMPT,
+  READY_SELF_DONE,
   WAITING_FOR_TEAM,
   SPEAKING,
   MIC_QUIET,
@@ -163,6 +166,7 @@ export default function Lobby() {
   const link = buildShareLink(window.location.origin, session.joinCode);
   const isFacilitator = selectIsFacilitator(session, selfId); // Story 9.5: flag, not role
   const roster = sortRoster(session.players, session.facilitatorPlayerId);
+  const self = selfId !== null ? session.players[selfId] : undefined;
 
   // Prep can only open once someone can defuse — at least one team must hold a
   // rostered player. Mirrors the server's hasPopulatedTeam guard so the button
@@ -252,6 +256,29 @@ export default function Lobby() {
             {assignError}
           </p>
         )}
+        {self !== undefined && (
+          // The viewer's ONE ready control (Story 2.5), lifted out of the roster
+          // row: a full-size button with a sentence beside it, so it reads as an
+          // action and not as one more tag. Label + aria-pressed derive from the
+          // snapshot (server truth, no optimistic flip).
+          <div
+            data-testid="self-ready"
+            className={`mb-4 flex items-center justify-between gap-4 rounded-md border-2 px-4 py-3 ${
+              self.isReady ? 'border-brass/60' : 'border-bakelite'
+            }`}
+          >
+            <p className="text-sm text-ink-primary">
+              {self.isReady ? READY_SELF_DONE : READY_SELF_PROMPT}
+            </p>
+            <Button
+              variant={self.isReady ? 'secondary' : 'primary'}
+              aria-pressed={self.isReady}
+              onClick={() => toggleReady(self.isReady)}
+            >
+              {self.isReady ? UNDO_READY : MARK_READY}
+            </Button>
+          </div>
+        )}
         {roster.length <= 1 ? (
           // Empty state (AC 3): the viewer is alone. Show the message in place of
           // a lonely one-row roster; the share panel stays so they can invite the
@@ -303,21 +330,23 @@ export default function Lobby() {
                     {YOU_TAG}
                   </span>
                 )}
-              </span>
-              <span className="flex items-center gap-2.5">
                 {/* Story 9.5: "Host" chip keyed on the facilitator FLAG (not role) —
                     a teamed facilitator's role reads Defuser/Expert, so this keeps
-                    the session owner identifiable. */}
+                    the session owner identifiable. Sits with the name (it says
+                    who, not what) to keep the control side of the row short. */}
                 {isFacilitatorRow && (
-                  <span className="rounded-full border border-brass px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-widest text-brass">
+                  <span className="whitespace-nowrap rounded-full border border-brass px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-widest text-brass">
                     {HOST_TAG}
                   </span>
                 )}
-                {(!isFacilitatorRow || player.teamId !== undefined) && (
-                  // Team badge for every view — neutral ink only (LED colors are
-                  // reserved semantics; speaker-self is identity-only). Hidden only
-                  // for the still-teamless facilitator (they sit on no team yet).
-                  <span className="rounded-full border border-ink-muted px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-widest text-ink-muted">
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                {!isFacilitator && (!isFacilitatorRow || player.teamId !== undefined) && (
+                  // Team badge for non-facilitator views — the facilitator's A/B
+                  // chips already show the team, so a badge there only doubled the
+                  // row. Neutral ink only (LED colors are reserved semantics).
+                  // Hidden for the still-teamless facilitator (on no team yet).
+                  <span className="whitespace-nowrap rounded-full border border-ink-muted px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-widest text-ink-muted">
                     {player.teamId !== undefined ? TEAM_LABELS[player.teamId] : UNASSIGNED}
                   </span>
                 )}
@@ -384,35 +413,25 @@ export default function Lobby() {
                     )}
                   </>
                 ) : (
-                  <span className="font-mono text-xs uppercase tracking-widest text-ink-muted">
+                  <span className="whitespace-nowrap font-mono text-xs uppercase tracking-widest text-ink-muted">
                     {ROLE_LABELS[player.role]}
                   </span>
                 )}
-                {/* Ready (AC 1). On the viewer's OWN row: a self-toggle whose
-                    label + aria-pressed derive from the snapshot (server-truth,
-                    no optimistic flip). On every other row: a read-only indicator
-                    when ready. Neutral ink, never LED green/red (those are
-                    reserved; the speaker dot is the only green here). */}
-                {player.playerId === selfId ? (
-                  <button
-                    type="button"
-                    aria-pressed={player.isReady}
-                    onClick={() => toggleReady(player.isReady)}
-                    className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest transition-colors ${
-                      player.isReady
-                        ? 'border-brass text-ink-primary'
-                        : 'border-ink-muted text-ink-muted hover:text-ink-primary'
-                    }`}
-                  >
-                    {player.isReady ? READY : MARK_READY}
-                  </button>
-                ) : (
-                  player.isReady && (
-                    <span className="rounded-md border border-ink-muted px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-ink-muted">
-                      {READY_INDICATOR}
-                    </span>
-                  )
-                )}
+                {/* Ready status (AC 1) on EVERY row, the viewer's included — a
+                    read-only pill, never a control (the toggle lives in the
+                    self-ready strip above). Both states render so "not ready"
+                    is visible, not just the absence of a tag. Neutral ink and
+                    brass, never LED green/red (those are reserved). */}
+                <span
+                  data-testid={`ready-${player.playerId}`}
+                  className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[10px] uppercase tracking-widest ${
+                    player.isReady
+                      ? 'border border-brass text-ink-primary'
+                      : 'border border-dashed border-ink-muted/60 text-ink-muted'
+                  }`}
+                >
+                  {player.isReady ? `✓ ${READY_INDICATOR}` : NOT_READY_INDICATOR}
+                </span>
               </span>
             </li>
             );

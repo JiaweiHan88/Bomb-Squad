@@ -46,7 +46,7 @@ export async function hostSession(page: Page): Promise<string> {
 /** Player: mark yourself ready in the lobby — required before the round can start. */
 export async function markReady(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Mark ready', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Ready', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Undo ready', exact: true })).toHaveAttribute('aria-pressed', 'true');
 }
 
 /**
