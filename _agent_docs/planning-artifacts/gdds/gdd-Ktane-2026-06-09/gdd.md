@@ -238,13 +238,13 @@ Four symbols on a 2×2 grid. Exactly one column in the reference table contains 
 
 | Position | Col 1 | Col 2 | Col 3 | Col 4 | Col 5 | Col 6 |
 |---|---|---|---|---|---|---|
-| 1 | magnifier | comb | target | key | anchor | key |
-| 2 | crown | magnifier | horseshoe | flag | eye | comb |
-| 3 | twig | moon | spiral | window | window | chevrons |
-| 4 | stairs | spiral | chain | ladder | box-dot | house |
-| 5 | ladder | sun | wave | chain | flag | anchor |
-| 6 | hook | hook | twig | return | hourglass | split-triangle |
-| 7 | moon | return | sun | eye | diamond | cup |
+| 1 | forked-stem | stepped-hook | tent-curl | angle-arc | hex-bar | angle-arc |
+| 2 | zigzag-dot | forked-stem | linked-loops | nested-corners | diamond-stem | stepped-hook |
+| 3 | double-arc | split-ring | slant-bars | wave-dots | wave-dots | three-rings |
+| 4 | eye-slit | slant-bars | half-disc-bars | coil | struck-s | back-hooks |
+| 5 | coil | ringed-stem | x-dots | half-disc-bars | nested-corners | hex-bar |
+| 6 | down-triangle-dot | down-triangle-dot | double-arc | brackets-dot | twin-wedges | crescent-bar |
+| 7 | split-ring | brackets-dot | ringed-stem | diamond-stem | asterisk | corner-ticks-dot |
 
 ---
 

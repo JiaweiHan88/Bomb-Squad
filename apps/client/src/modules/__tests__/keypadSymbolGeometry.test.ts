@@ -23,19 +23,21 @@ describe('keypad symbol geometry', () => {
   });
 
   it('flips y: a symbol drawn near the TOP of the SVG square sits at +y', () => {
-    // flag: the cloth is in the upper half of the drawing (y 16–46 of 100).
-    const g = buildSymbolGeometry('flag');
-    expect(g.boundingBox!.max.y).toBeGreaterThan(0.3);
+    // down-triangle-dot: flat edge at SVG y 22, point at y 84 — so once flipped
+    // the point reaches further DOWN (-y) than the edge reaches up (+y).
+    const g = buildSymbolGeometry('down-triangle-dot');
+    expect(g.boundingBox!.min.y).toBeLessThan(-0.36);
+    expect(g.boundingBox!.max.y).toBeLessThan(0.33);
     g.dispose();
   });
 
   it('emits strokes unfilled and fills solid in the parsed SVG', () => {
-    const svg = symbolSvg('eye');
+    const svg = symbolSvg('wave-dots');
     expect(svg).toContain('fill="none" stroke="#000"');
     expect(svg).toContain('fill="#000" stroke="none"');
   });
 
   it('caches one geometry per symbol', () => {
-    expect(symbolGeometry('key')).toBe(symbolGeometry('key'));
+    expect(symbolGeometry('angle-arc')).toBe(symbolGeometry('angle-arc'));
   });
 });

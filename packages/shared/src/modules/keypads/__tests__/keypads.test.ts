@@ -74,8 +74,8 @@ describe('KEYPAD_COLUMNS / KEYPAD_SYMBOLS — table integrity (AC1, AC3)', () =>
   });
 
   it('symbols recur across columns (the uniqueness crux exists in the data)', () => {
-    // e.g. twig appears in cols 1 and 3.
-    const cols = KEYPAD_COLUMNS.map((c, i) => (c.includes('twig') ? i : -1)).filter((i) => i >= 0);
+    // e.g. double-arc appears in cols 1 and 3.
+    const cols = KEYPAD_COLUMNS.map((c, i) => (c.includes('double-arc') ? i : -1)).filter((i) => i >= 0);
     expect(cols).toEqual([0, 2]);
   });
 
@@ -84,21 +84,21 @@ describe('KEYPAD_COLUMNS / KEYPAD_SYMBOLS — table integrity (AC1, AC3)', () =>
     // table: each recurring symbol must be ONE id everywhere it appears, or the
     // columns look less ambiguous than the reference page.
     const SHARED: ReadonlyArray<readonly [SymbolId, ReadonlyArray<readonly [number, number]>]> = [
-      ['magnifier', [[0, 0], [1, 1]]],
-      ['twig', [[0, 2], [2, 5]]],
-      ['ladder', [[0, 4], [3, 3]]],
-      ['hook', [[0, 5], [1, 5]]],
-      ['moon', [[0, 6], [1, 2]]],
-      ['comb', [[1, 0], [5, 1]]],
-      ['spiral', [[1, 3], [2, 2]]],
-      ['sun', [[1, 4], [2, 6]]],
-      ['return', [[1, 6], [3, 5]]],
-      ['chain', [[2, 3], [3, 4]]],
-      ['key', [[3, 0], [5, 0]]],
-      ['flag', [[3, 1], [4, 4]]],
-      ['window', [[3, 2], [4, 2]]],
-      ['eye', [[3, 6], [4, 1]]],
-      ['anchor', [[4, 0], [5, 4]]],
+      ['forked-stem', [[0, 0], [1, 1]]],
+      ['double-arc', [[0, 2], [2, 5]]],
+      ['coil', [[0, 4], [3, 3]]],
+      ['down-triangle-dot', [[0, 5], [1, 5]]],
+      ['split-ring', [[0, 6], [1, 2]]],
+      ['stepped-hook', [[1, 0], [5, 1]]],
+      ['slant-bars', [[1, 3], [2, 2]]],
+      ['ringed-stem', [[1, 4], [2, 6]]],
+      ['brackets-dot', [[1, 6], [3, 5]]],
+      ['half-disc-bars', [[2, 3], [3, 4]]],
+      ['angle-arc', [[3, 0], [5, 0]]],
+      ['nested-corners', [[3, 1], [4, 4]]],
+      ['wave-dots', [[3, 2], [4, 2]]],
+      ['diamond-stem', [[3, 6], [4, 1]]],
+      ['hex-bar', [[4, 0], [5, 4]]],
     ];
     const cells = new Map<SymbolId, [number, number][]>();
     KEYPAD_COLUMNS.forEach((col, c) =>
@@ -203,7 +203,7 @@ describe('solve helpers', () => {
 
   it('countContainingColumns returns 0 when no column contains all four', () => {
     // Mix symbols that never co-occur in one column.
-    expect(countContainingColumns(['target', 'cup', 'house', 'diamond'])).toBe(0);
+    expect(countContainingColumns(['tent-curl', 'corner-ticks-dot', 'back-hooks', 'asterisk'])).toBe(0);
   });
 
   it('solutionColumn returns the unique containing column index', () => {
@@ -214,7 +214,7 @@ describe('solve helpers', () => {
   });
 
   it('solutionColumn returns -1 for a non-unique / no-column set', () => {
-    expect(solutionColumn(['target', 'cup', 'house', 'diamond'])).toBe(-1);
+    expect(solutionColumn(['tent-curl', 'corner-ticks-dot', 'back-hooks', 'asterisk'])).toBe(-1);
   });
 
   it('solutionOrder returns grid indices sorted by top-to-bottom column position', () => {
@@ -355,7 +355,7 @@ describe('keypadsReducer — contract obligations (frozen inputs throughout)', (
     // edit. Without the guard every in-bounds press would strike forever
     // (solutionOrder returns [] → order[pressed.length] is undefined) and
     // MODULE_RESET could not cure it.
-    const malformed = armed({ keys: ['target', 'cup', 'house', 'diamond'], pressed: [] });
+    const malformed = armed({ keys: ['tent-curl', 'corner-ticks-dot', 'back-hooks', 'asterisk'], pressed: [] });
     expect(countContainingColumns(malformed.data.keys)).toBe(0);
     for (let keyIndex = 0; keyIndex < KEY_COUNT; keyIndex++) {
       expect(keypadsReducer(malformed, press(keyIndex))).toBe(malformed);

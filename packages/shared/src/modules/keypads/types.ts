@@ -40,33 +40,33 @@ export const SYMBOLS_PER_COLUMN = 7;
  * these ids as opaque, so the artwork can change without touching any logic.
  */
 export const KEYPAD_SYMBOLS = [
-  'magnifier',
-  'crown',
-  'twig',
-  'stairs',
-  'ladder',
-  'hook',
-  'moon',
-  'comb',
-  'spiral',
-  'sun',
-  'return',
-  'target',
-  'horseshoe',
-  'chain',
-  'wave',
-  'key',
-  'flag',
-  'window',
-  'eye',
-  'anchor',
-  'box-dot',
-  'hourglass',
-  'diamond',
-  'chevrons',
-  'house',
-  'split-triangle',
-  'cup',
+  'forked-stem',
+  'zigzag-dot',
+  'double-arc',
+  'eye-slit',
+  'coil',
+  'down-triangle-dot',
+  'split-ring',
+  'stepped-hook',
+  'slant-bars',
+  'ringed-stem',
+  'brackets-dot',
+  'tent-curl',
+  'linked-loops',
+  'half-disc-bars',
+  'x-dots',
+  'angle-arc',
+  'nested-corners',
+  'wave-dots',
+  'diamond-stem',
+  'hex-bar',
+  'struck-s',
+  'twin-wedges',
+  'asterisk',
+  'three-rings',
+  'back-hooks',
+  'crescent-bar',
+  'corner-ticks-dot',
 ] as const;
 
 export type SymbolId = (typeof KEYPAD_SYMBOLS)[number];
@@ -76,8 +76,8 @@ export type SymbolId = (typeof KEYPAD_SYMBOLS)[number];
  * which positions share a symbol across columns — follows the classic layout;
  * the symbols themselves are this game's own drawings. `KEYPAD_COLUMNS[c]` is
  * column c's seven symbol ids in TOP-TO-BOTTOM order (index 0 = top). The order is load-bearing — it IS the
- * press order. Distinct symbols recur across columns (e.g. twig in cols 1/3,
- * window in cols 4/5), but no two columns share more than 3
+ * press order. Distinct symbols recur across columns (e.g. double-arc in cols 1/3,
+ * wave-dots in cols 4/5), but no two columns share more than 3
  * symbols (< KEY_COUNT) — the invariant that makes every 4-subset's solution
  * column unambiguous (AC1). A pinned test asserts the pairwise overlap stays
  * below KEY_COUNT; generation additionally verifies uniqueness per instance.
@@ -88,17 +88,17 @@ export type SymbolId = (typeof KEYPAD_SYMBOLS)[number];
  */
 export const KEYPAD_COLUMNS: ReadonlyArray<ReadonlyArray<SymbolId>> = [
   // Col 1
-  ['magnifier', 'crown', 'twig', 'stairs', 'ladder', 'hook', 'moon'],
+  ['forked-stem', 'zigzag-dot', 'double-arc', 'eye-slit', 'coil', 'down-triangle-dot', 'split-ring'],
   // Col 2
-  ['comb', 'magnifier', 'moon', 'spiral', 'sun', 'hook', 'return'],
+  ['stepped-hook', 'forked-stem', 'split-ring', 'slant-bars', 'ringed-stem', 'down-triangle-dot', 'brackets-dot'],
   // Col 3
-  ['target', 'horseshoe', 'spiral', 'chain', 'wave', 'twig', 'sun'],
+  ['tent-curl', 'linked-loops', 'slant-bars', 'half-disc-bars', 'x-dots', 'double-arc', 'ringed-stem'],
   // Col 4
-  ['key', 'flag', 'window', 'ladder', 'chain', 'return', 'eye'],
+  ['angle-arc', 'nested-corners', 'wave-dots', 'coil', 'half-disc-bars', 'brackets-dot', 'diamond-stem'],
   // Col 5
-  ['anchor', 'eye', 'window', 'box-dot', 'flag', 'hourglass', 'diamond'],
+  ['hex-bar', 'diamond-stem', 'wave-dots', 'struck-s', 'nested-corners', 'twin-wedges', 'asterisk'],
   // Col 6
-  ['key', 'comb', 'chevrons', 'house', 'anchor', 'split-triangle', 'cup'],
+  ['angle-arc', 'stepped-hook', 'three-rings', 'back-hooks', 'hex-bar', 'crescent-bar', 'corner-ticks-dot'],
 ] as const;
 
 export interface KeypadsState {
