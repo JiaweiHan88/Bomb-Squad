@@ -250,7 +250,7 @@ Four symbols on a 2×2 grid. Exactly one column in the reference table contains 
 
 #### Module 4: Simon Says
 
-A flashing sequence of coloured buttons (Blue top, Red left, Yellow right, Green bottom). Translate each flash using the correct table and press the corresponding button. Sequence grows by one each time it is correctly entered.
+A flashing sequence of coloured buttons (Blue top, Red left, Yellow right, Green bottom). Translate each flash using the correct table and press the corresponding button. Sequence grows by one each time it is correctly entered; the full sequence is 3–5 flashes (seeded per instance).
 
 **Table A — Serial number CONTAINS a vowel:**
 
@@ -388,7 +388,7 @@ Each wire is evaluated independently. Each wire may have any combination of: red
 
 #### Module 8: Wire Sequences
 
-Multiple panels of wires (up to 3 wires per panel), navigated with up/down buttons. Each wire connects a left number (1–3) to a right letter (A–C). Wire occurrences are cumulative across all panels. Cut the wire if it connects to the specified letter(s). Moving down to the next panel before every necessary wire on the current one is cut is a strike.
+Four panels of wires (1–3 wires per panel, at most 9 wires in all), navigated with up/down buttons. Each wire connects a left number (1–3) to a right letter (A–C). Wire occurrences are cumulative across all panels. Cut the wire if it connects to the specified letter(s). Moving down to the next panel before every necessary wire on the current one is cut is a strike.
 
 **Red wire cut conditions (by occurrence):**
 
@@ -465,7 +465,7 @@ Three stages of two steps each. Every stage shows a display word and six buttons
 
 #### Module 10: Passwords
 
-Five columns of cycling letters (up/down buttons per column). Find the one combination that spells a word from the list and press SUBMIT.
+Five columns of cycling letters (up/down buttons per column), each column six different letters. Find the one combination that spells a word from the list and press SUBMIT.
 
 **Valid words (35):**
 about, after, again, below, could, every, first, found, great, house, large, learn, never, other, place, plant, point, right, small, sound, spell, still, study, their, there, these, thing, think, three, water, where, which, world, would, write

@@ -24,6 +24,11 @@ export const WIRE_SEQ_LETTERS = ['A', 'B', 'C'] as const;
 /** Numbered left-hand terminals per panel (labelled 1..3 top to bottom). */
 export const WIRE_SEQ_SLOTS = 3;
 
+/** Always four panels, as in the classic module. */
+export const WIRE_SEQ_PANEL_COUNT = 4;
+/** At most nine wires across all four panels, as in the classic module. */
+export const WIRE_SEQ_MAX_TOTAL_WIRES = 9;
+
 export type WireSeqColor = (typeof WIRE_SEQ_COLORS)[number];
 export type WireSeqLetter = (typeof WIRE_SEQ_LETTERS)[number];
 

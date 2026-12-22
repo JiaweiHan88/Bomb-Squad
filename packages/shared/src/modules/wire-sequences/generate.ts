@@ -3,6 +3,8 @@ import {
   MAX_OCCURRENCE,
   WIRE_SEQ_COLORS,
   WIRE_SEQ_LETTERS,
+  WIRE_SEQ_MAX_TOTAL_WIRES,
+  WIRE_SEQ_PANEL_COUNT,
   WIRE_SEQ_SLOTS,
   type WireSeqPanel,
   type WireSeqWire,
@@ -10,8 +12,6 @@ import {
 } from './types.js';
 import { hasCrossedWires, maxColorOccurrence, panelNeedsCut } from './solve.js';
 
-const MIN_PANELS = 3;
-const MAX_PANELS = 4;
 const MIN_WIRES_PER_PANEL = 1;
 const MAX_WIRES_PER_PANEL = WIRE_SEQ_SLOTS;
 const MAX_ATTEMPTS = 10000;
@@ -24,28 +24,31 @@ const MAX_ATTEMPTS = 10000;
  * alone.
  *
  * Algorithm:
- *  1. Seeded panel count (3–4).
+ *  1. Always WIRE_SEQ_PANEL_COUNT (4) panels.
  *  2. Per panel, seeded wire count (1–3) in distinct seeded slots, each wire a
  *     seeded colour + letter, all cut: false; currentPanel starts at 0.
  *  3. VALIDATE-THEN-REROLL from the SAME seeded stream until ALL hold:
  *       (i)   the LAST panel has ≥1 should-cut wire, so no panel can be skipped
  *             (this also means the instance is never born-solved — AC1),
  *       (ii)  at least one panel has crossed wires, so tracing is needed, and
- *       (iii) no colour exceeds 9 cumulative occurrences (the table's domain).
+ *       (iii) at most WIRE_SEQ_MAX_TOTAL_WIRES (9) wires in all — which also
+ *             keeps every colour within the table's 9 occurrences.
  *     Cap the loop and throw loud if unsatisfiable (a thrown round is
  *     debuggable; a silent born-solved/unsolvable puzzle is not).
  *
  * The answer is NOT stored: the reducer recomputes shouldCut/isSolved from the
  * public panels + CUT_RULES at cut-time (wires AI1 — nothing secret in state).
  */
+const totalWires = (state: WireSequencesState): number =>
+  state.panels.reduce((n, panel) => n + panel.wires.length, 0);
+
 export function generateWireSequences(seed: number): WireSequencesState {
   const rng = makeSeededRng(seed); // asserts non-negative integer seed
   const randInt = (n: number): number => Math.floor(rng() * n);
   const pick = <T>(arr: readonly T[]): T => arr[randInt(arr.length)];
 
   const draw = (): WireSequencesState => {
-    const panelCount = MIN_PANELS + randInt(MAX_PANELS - MIN_PANELS + 1);
-    const panels: WireSeqPanel[] = Array.from({ length: panelCount }, () => {
+    const panels: WireSeqPanel[] = Array.from({ length: WIRE_SEQ_PANEL_COUNT }, () => {
       const wireCount = MIN_WIRES_PER_PANEL + randInt(MAX_WIRES_PER_PANEL - MIN_WIRES_PER_PANEL + 1);
       // Drop random slots until wireCount remain — stays sorted (reading order).
       const slots = Array.from({ length: WIRE_SEQ_SLOTS }, (_, i) => i);
@@ -66,6 +69,7 @@ export function generateWireSequences(seed: number): WireSequencesState {
     if (
       panelNeedsCut(state, state.panels.length - 1) &&
       state.panels.some(hasCrossedWires) &&
+      totalWires(state) <= WIRE_SEQ_MAX_TOTAL_WIRES &&
       maxColorOccurrence(state) <= MAX_OCCURRENCE
     ) {
       return state;

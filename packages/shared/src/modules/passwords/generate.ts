@@ -18,7 +18,8 @@ const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
  * Algorithm:
  *  1. Pick a target word from PASSWORD_WORDS (seeded).
  *  2. For each column, place the target letter at a seeded random slot and fill
- *     the other five slots with seeded random letters.
+ *     the other five slots with seeded random letters, all DIFFERENT — a column
+ *     never repeats a letter (six distinct letters, as in the classic module).
  *  3. Verify with countSpellableWords that EXACTLY ONE listed word is reachable
  *     (AC1 — the real risk: a filler can accidentally enable a second listed
  *     word, since the 35 words share many letters). If not unique, re-roll the
@@ -47,8 +48,10 @@ export function generatePasswords(seed: number): PasswordsState {
     for (let i = 0; i < COLUMN_COUNT; i++) {
       const slots: string[] = new Array(LETTERS_PER_COLUMN);
       const targetSlot = randInt(LETTERS_PER_COLUMN);
+      // Fillers come from the letters not yet in this column, so all six differ.
+      const unused = ALPHABET.split('').filter((letter) => letter !== target[i]);
       for (let j = 0; j < LETTERS_PER_COLUMN; j++) {
-        slots[j] = j === targetSlot ? target[i] : ALPHABET[randInt(ALPHABET.length)];
+        slots[j] = j === targetSlot ? target[i] : unused.splice(randInt(unused.length), 1)[0]!;
       }
       columns.push(slots);
     }

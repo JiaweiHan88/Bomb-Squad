@@ -73,6 +73,14 @@ describe('generatePasswords — determinism + uniqueness (AC1)', () => {
     expect(anyDiffers).toBe(true);
   });
 
+  it('never repeats a letter within a column (six distinct letters)', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      for (const col of generatePasswords(seed).columns) {
+        expect(new Set(col).size).toBe(LETTERS_PER_COLUMN);
+      }
+    }
+  });
+
   it('produces 5 columns of 6 lowercase letters and 5 in-range positions', () => {
     for (const seed of [0, 1, 7, 99, 1000, 123456]) {
       const s = generatePasswords(seed);

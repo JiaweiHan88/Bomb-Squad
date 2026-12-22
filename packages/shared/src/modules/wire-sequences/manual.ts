@@ -20,7 +20,7 @@ const TEXT = {
     },
     ruleHeaders: ['Occurrence', 'Cut if connected to'],
     intro:
-      'Several panels of wires, only one visible at a time. Switch panels ' +
+      'Four panels of wires (nine wires at most in all), only one visible at a time. Switch panels ' +
       'with the up (previous) and down (next) buttons. Each wire runs from a ' +
       'number on the left to a letter on the right. Wires can cross, so trace ' +
       'each one to find its letter. Wire occurrences are ' +
@@ -44,7 +44,7 @@ const TEXT = {
     },
     ruleHeaders: ['第几次出现', '当连接到以下端子时剪断'],
     intro:
-      '模块有多块线板，每次只显示一块。用向上（上一块）和向下（下一块）按钮' +
+      '模块有四块线板（导线合计最多九根），每次只显示一块。用向上（上一块）和向下（下一块）按钮' +
       '切换线板。每根导线从左侧的数字端子连到右侧的字母端子。导线可能交叉，' +
       '请沿着每根导线找到它连接的字母。' +
       '导线的「出现次数」在所有线板间是累计的：对每根导线，按数字' +
