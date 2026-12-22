@@ -306,6 +306,30 @@ export const PAUSE_WAITING_FACILITATOR = 'Holding the clock — waiting for the 
 export const PAUSE_READY_CTA = "I'm ready";
 export const PAUSE_READY_DONE = 'Ready — waiting for the others.';
 
+// Seat reclaim (playtest 2026-12-22): a dropped player who lost their tab rejoins
+// by code; the server holds the join and the facilitator hands their seat back.
+// ── Facilitator's prompt ────────────────────────────────────────────────────
+export const RECLAIM_EYEBROW = 'Rejoin request';
+export const reclaimTitle = (name: string) => `${name} wants in`;
+export const RECLAIM_PICK_SEAT = 'Nobody is connected to these seats. Hand one over:';
+export const RECLAIM_NO_SEATS = 'No seat is free any more.';
+export const RECLAIM_AS_NEW_CTA = 'Admit as a new player';
+export const RECLAIM_DECLINE_CTA = 'Decline';
+export const reclaimMoreWaiting = (count: number) =>
+  count === 1 ? '1 more waiting' : `${count} more waiting`;
+/** A seat with no team yet (a spectator, or never assigned). */
+export const RECLAIM_NO_TEAM = 'No team';
+
+// ── Joiner's side ───────────────────────────────────────────────────────────
+export const HELD_WAITING_TITLE = 'Asking the facilitator';
+export const HELD_WAITING_BODY =
+  'The game is already under way. The facilitator has been asked to let you back in.';
+export const HELD_STOP_CTA = 'Stop waiting';
+export const HELD_DECLINED_TITLE = 'Not this time';
+export const HELD_LOST_TITLE = 'Connection dropped';
+export const HELD_LOST_BODY = 'The request went with it. Enter the code again to ask once more.';
+export const HELD_DISMISS_CTA = 'OK';
+
 // New-player introduction ("How to Play") — opened from Landing and the Lobby.
 export const HOW_TO_PLAY = 'How to play';
 export const HOW_TO_PLAY_PROMPT = 'Never played?';

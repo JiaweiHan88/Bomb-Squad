@@ -28,6 +28,7 @@ import { installUiSounds } from './audio/installUiSounds.js';
 import SoundControl from './ui/SoundControl.js';
 import FacilitatorMenu from './ui/FacilitatorMenu.js';
 import SessionCodeChip from './ui/SessionCodeChip.js';
+import SeatReclaim from './ui/SeatReclaim.js';
 import { registerE2eStateHook } from './scenes/E2eSceneHook.js';
 
 // e2e state hook (TD-6) — dev builds only; registration, not logic. Canvas-
@@ -179,6 +180,9 @@ export default function App() {
           ) : (
             <Lobby />
           )}
+          {/* Seat reclaim: fixed-position, over whichever surface is up — a
+              rejoin request can arrive in any phase (and on Landing, for the joiner). */}
+          <SeatReclaim />
         </AppShell>
       )}
     </PlatformGate>

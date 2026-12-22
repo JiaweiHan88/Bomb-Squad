@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PlayerRole } from '@bomb-squad/shared';
 import { getSocket } from '../net/socket.js';
 import { useGameStore } from '../store/gameStore.js';
+import { useSeatReclaimStore } from '../store/seatReclaimStore.js';
 import Button from './Button.js';
 import HowToPlayButton from './HowToPlay.js';
 import {
@@ -97,6 +98,20 @@ export default function Landing() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Seat reclaim: the server may HOLD a join for the facilitator instead of
+  // admitting or refusing it (SeatReclaim renders the wait and the answer). As
+  // far as this form goes the attempt is then settled — stop the timeout, so "no
+  // answer from the server" can't appear under the wait, and leave the form free
+  // to try again after a refusal.
+  const held = useSeatReclaimStore((s) => s.held);
+  useEffect(() => {
+    if (held !== 'waiting' || !pending.current) return;
+    pending.current = false;
+    clearJoinTimer();
+    setJoining(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held]);
 
   // ?join= prefill — the consumer half of Lobby's buildShareLink contract.
   // Never auto-submits: name and role gate the emit naturally.

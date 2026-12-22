@@ -437,7 +437,15 @@ describe('SESSION_JOIN handler', () => {
 
     const facStatePromise = nextEvent<SessionState>(facilitator, 'SESSION_STATE');
     const joinerStatePromise = nextEvent<SessionState>(joiner, 'SESSION_STATE');
+    // Dee's seeded seat has no socket behind it, so the join is HELD for the
+    // Facilitator (seat reclaim) rather than admitted outright; "new player" is
+    // the answer that admits a genuine late joiner. See seatReclaim.test.ts.
+    const heldPromise = new Promise<{ requestId: string }>((resolve) =>
+      facilitator.once('SEAT_RECLAIM_REQUEST', (p) => resolve(p)),
+    );
     joiner.emit('SESSION_JOIN', { joinCode: ack.joinCode, displayName: 'Late', role: 'expert' });
+    const { requestId } = await heldPromise;
+    facilitator.emit('SEAT_RECLAIM_DECIDE', { requestId, action: 'new' });
     const [facState, joinerState] = await Promise.all([facStatePromise, joinerStatePromise]);
 
     for (const s of [facState, joinerState]) {

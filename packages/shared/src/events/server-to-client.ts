@@ -11,6 +11,9 @@ import type {
   ExpertChapterAssignmentPayload,
   SessionIdentityPayload,
   SessionRemovedPayload,
+  SeatReclaimRequestPayload,
+  SeatReclaimClosedPayload,
+  SeatReclaimDeclinedPayload,
 } from './payloads.js';
 import type { SessionState } from '../types/session.js';
 import type { BombState } from '../types/bomb.js';
@@ -37,6 +40,17 @@ export interface ServerToClientEvents {
   /** Sent to a client the Facilitator removed (Story 2.7). The client drops to
    * Landing and shows the notice. */
   SESSION_REMOVED: (payload: SessionRemovedPayload) => void;
+  /** Seat reclaim: unicast to the Facilitator — someone joining by code may be
+   * a dropped player coming back. Upsert by `requestId`. */
+  SEAT_RECLAIM_REQUEST: (payload: SeatReclaimRequestPayload) => void;
+  /** Seat reclaim: unicast to the Facilitator — that request is no longer open. */
+  SEAT_RECLAIM_CLOSED: (payload: SeatReclaimClosedPayload) => void;
+  /** Seat reclaim: unicast to the joiner — their SESSION_JOIN is held while the
+   * Facilitator decides. Followed by SESSION_IDENTITY + SESSION_STATE (let in)
+   * or SEAT_RECLAIM_DECLINED. */
+  SEAT_RECLAIM_PENDING: () => void;
+  /** Seat reclaim: unicast to the joiner — not let in. */
+  SEAT_RECLAIM_DECLINED: (payload: SeatReclaimDeclinedPayload) => void;
   BOMB_INIT: (state: BombState) => void;
   MODULE_UPDATE: (update: ModuleUpdate) => void;
   TIMER_UPDATE: (timer: TimerState) => void;

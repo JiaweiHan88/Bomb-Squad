@@ -188,6 +188,44 @@ export interface SessionRemovedPayload {
   message: string;
 }
 
+/**
+ * Seat reclaim (playtest 2026-12-22). A player who dropped and lost their tab has
+ * no reattach token, so their seat is stranded. When someone joins by code while
+ * seats sit dropped outside the lobby, the server holds the join and asks the
+ * Facilitator instead — this is that question, unicast to the Facilitator only.
+ *
+ * `seatPlayerIds` are the roster seats nobody is connected to right now (never
+ * the Facilitator's own), with seats whose name matches the joiner's listed
+ * first; the client resolves names/teams/roles from SessionState. `canJoinAsNew`
+ * is whether the session's phase would admit a brand-new player instead.
+ * Re-sent with the same `requestId` when the seat list changes (upsert).
+ */
+export interface SeatReclaimRequestPayload {
+  requestId: string;
+  /** The name the joiner typed — untrusted, already length-bounded. */
+  displayName: string;
+  seatPlayerIds: string[];
+  canJoinAsNew: boolean;
+}
+
+/** The Facilitator's answer: hand over a dropped seat, admit as a new player, or decline. */
+export interface SeatReclaimDecidePayload {
+  requestId: string;
+  action: 'seat' | 'new' | 'decline';
+  /** Required when `action` is `'seat'`: the dropped seat's durable playerId. */
+  playerId?: string;
+}
+
+/** A reclaim request is no longer open (answered, cancelled, or the joiner left). */
+export interface SeatReclaimClosedPayload {
+  requestId: string;
+}
+
+/** Told to the joiner when they are not let in. `message` is rendered verbatim. */
+export interface SeatReclaimDeclinedPayload {
+  message: string;
+}
+
 /** SESSION_END options. `early` lets the Facilitator end before the relay is
  * finished (aborting a live round first); without it SESSION_END still requires
  * a completed relay, so the normal "End session" button can never end early. */

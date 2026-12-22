@@ -14,6 +14,7 @@ import type {
   PlayerRemovePayload,
   PlayerReadyPayload,
   SessionEndPayload,
+  SeatReclaimDecidePayload,
 } from './payloads.js';
 
 /**
@@ -38,6 +39,13 @@ export interface ClientToServerEvents {
    * durable playerId. No ack: success = SESSION_STATE broadcast + SESSION_REMOVED
    * to the target; failure = typed ERROR to the caller. */
   PLAYER_REMOVE: (payload: PlayerRemovePayload) => void;
+  /** Facilitator-only (seat reclaim). Answers a SEAT_RECLAIM_REQUEST: hand the
+   * joiner a dropped seat, admit them as a new player, or decline. No ack: the
+   * Facilitator gets SEAT_RECLAIM_CLOSED, the joiner SESSION_IDENTITY +
+   * SESSION_STATE (let in) or SEAT_RECLAIM_DECLINED; a refusal is a typed ERROR. */
+  SEAT_RECLAIM_DECIDE: (payload: SeatReclaimDecidePayload) => void;
+  /** Joiner withdraws their own pending reclaim request. No payload, no ack. */
+  SEAT_RECLAIM_CANCEL: () => void;
   TEAM_ASSIGN: (payload: TeamAssignPayload) => void;
   /** A player toggles their OWN ready state (Story 2.5). The first self-service
    * mutation — no facilitator gate, no playerId on the wire (the server resolves

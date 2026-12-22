@@ -1,8 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockSocket, type MockSocket } from '../../test/mockSocket.js';
 import { useGameStore } from '../../store/gameStore.js';
+import { useSeatReclaimStore } from '../../store/seatReclaimStore.js';
+import { JOIN_BUSY, JOIN_TIMEOUT } from '../copy.js';
 
 // getSocket() throws unless createSocket() ran; mock the module, inject a fake.
 vi.mock('../../net/socket.js', () => ({ getSocket: vi.fn(), createSocket: vi.fn() }));
@@ -16,6 +18,11 @@ beforeEach(() => {
   vi.mocked(getSocket).mockReturnValue(mock.socket);
   // Reset the shared store singleton so a prior test's notice can't leak in.
   useGameStore.setState({ removalNotice: null });
+  useSeatReclaimStore.setState({ requests: [], held: 'none', heldMessage: null });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('Landing', () => {
@@ -70,5 +77,36 @@ describe('Landing', () => {
     // handler silently never emitted under any condition).
     expect(screen.getByText(/then it sends itself/i)).toBeInTheDocument();
     expect(mock.emit).not.toHaveBeenCalledWith('SESSION_JOIN', expect.anything());
+  });
+
+  // Seat reclaim: the server can HOLD a join for the facilitator. The form's own
+  // 5s "no answer" timeout must not fire underneath that wait.
+  describe('a join the server holds for the facilitator', () => {
+    async function submitJoin() {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(<Landing />);
+      await user.type(screen.getByLabelText('Your name'), 'Maya');
+      await user.click(screen.getByRole('button', { name: 'Defuser' }));
+      const cells = screen.getAllByLabelText(/Join code character/i);
+      for (let i = 0; i < cells.length; i++) {
+        await user.type(cells[i]!, 'ABCDEF'[i]!);
+      }
+      expect(screen.getByText(JOIN_BUSY)).toBeInTheDocument();
+    }
+
+    it('control: with no answer at all, the timeout line appears', async () => {
+      await submitJoin();
+      act(() => vi.advanceTimersByTime(6000));
+      expect(screen.getByText(JOIN_TIMEOUT)).toBeInTheDocument();
+    });
+
+    it('held: the attempt is settled — no busy line, and no timeout line later', async () => {
+      await submitJoin();
+      act(() => useSeatReclaimStore.getState().setHeld('waiting'));
+      expect(screen.queryByText(JOIN_BUSY)).toBeNull();
+      act(() => vi.advanceTimersByTime(6000));
+      expect(screen.queryByText(JOIN_TIMEOUT)).toBeNull();
+    });
   });
 });

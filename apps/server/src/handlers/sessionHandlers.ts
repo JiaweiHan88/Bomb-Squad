@@ -47,6 +47,14 @@ import {
   deleteReattachRecord,
   resolveReattachRecord,
 } from '../session/identity.js';
+import {
+  createReclaimRegistry,
+  connectedPlayerIds,
+  droppedSeatIds,
+  admitsNewPlayers,
+  parseSeatReclaimDecidePayload,
+  type ReclaimRequest,
+} from '../session/seatReclaim.js';
 import { assignPlayerToTeam } from '../session/assignTeam.js';
 import { setPlayerReady } from '../session/setPlayerReady.js';
 import { openPreparation } from '../session/openPreparation.js';
@@ -242,6 +250,13 @@ type JoinOutcome =
   | { kind: 'not-joinable' }
   | { kind: 'full' }
   | { kind: 'added'; state: SessionState };
+
+/**
+ * What became of seating a brand-new player. The refusal carries the typed-ERROR
+ * code and the human-readable line, so each caller can tell whoever is waiting
+ * on it (the joiner on SESSION_JOIN, the Facilitator on a held join).
+ */
+type AdmitResult = { ok: true } | { ok: false; code: string; message: string };
 
 /**
  * Outcome of a race-safe roster removal (disconnect cleanup / PLAYER_REMOVE).
@@ -813,6 +828,175 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
     ...(deps.loungeBridge ? { loungeBridge: deps.loungeBridge } : {}),
   });
 
+  // ── Seat reclaim (see session/seatReclaim.ts) ────────────────────────────────
+  // Held joins, in memory: a request lives exactly as long as the joiner's socket.
+  const reclaims = createReclaimRegistry();
+
+  /** Live sockets that hold this session's Facilitator authority (a refresh race
+   * can briefly leave two). */
+  const facilitatorSockets = (sessionId: string, state: SessionState): SessionServerSocket[] =>
+    [...io.sockets.sockets.values()].filter(
+      (s) => s.data.sessionId === sessionId && isSessionFacilitator(state, s.data.playerId),
+    );
+
+  /** Put (or refresh) a held join in front of the Facilitator. The seat list is
+   * recomputed every time — who is connected moves under a pending request. */
+  const announceReclaim = (request: ReclaimRequest, state: SessionState): void => {
+    const seatPlayerIds = droppedSeatIds(
+      state,
+      connectedPlayerIds(io.sockets.sockets.values(), request.sessionId),
+      request.displayName,
+    );
+    for (const fac of facilitatorSockets(request.sessionId, state)) {
+      fac.emit('SEAT_RECLAIM_REQUEST', {
+        requestId: request.requestId,
+        displayName: request.displayName,
+        seatPlayerIds,
+        canJoinAsNew: admitsNewPlayers(state),
+      });
+    }
+  };
+
+  /** Tell the Facilitator a request is no longer open. Self-guarded: a lost
+   * dismissal only leaves a prompt whose answer comes back SEAT_RECLAIM_GONE. */
+  const tellReclaimClosed = async (request: ReclaimRequest, known?: SessionState): Promise<void> => {
+    try {
+      const state = known ?? (await deps.redis.getJSON<SessionState>(sessionKey(request.sessionId)));
+      if (state === null) return;
+      for (const fac of facilitatorSockets(request.sessionId, state)) {
+        fac.emit('SEAT_RECLAIM_CLOSED', { requestId: request.requestId });
+      }
+    } catch (err) {
+      deps.log.error({ err, sessionId: request.sessionId }, 'reclaim close notice failed');
+    }
+  };
+
+  /** Withdraw whatever request this socket holds (it left, cancelled, or got in
+   * another way). No-op when it holds none. */
+  const dropReclaimFor = async (socketId: string): Promise<void> => {
+    const request = reclaims.forSocket(socketId);
+    if (request === undefined) return;
+    reclaims.close(request.requestId);
+    await tellReclaimClosed(request);
+  };
+
+  /** Re-send every held join of a session with a fresh seat list. Run whenever
+   * who-is-connected changes (a player drops or returns, a seat is handed over)
+   * and when the Facilitator (re)connects — their prompts live in memory too.
+   * Self-guarded; nothing to do for a session with no held joins. */
+  const refreshReclaims = async (sessionId: string): Promise<void> => {
+    const pending = reclaims.forSession(sessionId);
+    if (pending.length === 0) return;
+    try {
+      const state = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
+      if (state === null) return;
+      for (const request of pending) announceReclaim(request, state);
+    } catch (err) {
+      deps.log.error({ err, sessionId }, 'reclaim refresh failed');
+    }
+  };
+
+  /**
+   * Seat `socket` as a brand-new player — the roster half of SESSION_JOIN, shared
+   * with a held join the Facilitator admits as new. Throws only on a store
+   * failure; every refusal comes back typed.
+   */
+  const admitNewPlayer = async (
+    socket: SessionServerSocket,
+    sessionId: string,
+    who: { displayName: string; role: PlayerRole },
+  ): Promise<AdmitResult> => {
+    // Durable identity (Story 2.7): reuse an id already resolved from a
+    // reattach token (set by the reconnect middleware), else mint a fresh one.
+    // Only a fresh identity gets a new token + reattach record + SESSION_IDENTITY.
+    const existingPlayerId = socket.data.playerId;
+    const playerId = existingPlayerId ?? randomUUID();
+    const mintedToken = existingPlayerId === undefined ? randomUUID() : null;
+
+    // Capacity (AC 1) and the join-window (AC 2/3) are evaluated ATOMICALLY
+    // against the WATCHed state inside updateJSON — a plain read-check ahead
+    // of a separate write let two joins at 15 occupancy both pass and reach
+    // 17 (deferred-work.md:65). The mutate is pure and may run once per retry;
+    // per-attempt meaning rides out on `result`. 'between-rounds' admits;
+    // Epic 8 owns relay eligibility for a late joiner. The roster is keyed by
+    // the durable playerId (Story 2.7), never socket.id.
+    const { result } = await deps.redis.updateJSON<SessionState, JoinOutcome>(
+      sessionKey(sessionId),
+      (current) => {
+        if (current === null) return { commit: false, result: { kind: 'vanished' } };
+        if (current.players[playerId] !== undefined) {
+          return { commit: false, result: { kind: 'rejoin' } };
+        }
+        if (current.status !== 'lobby' && current.status !== 'between-rounds') {
+          return { commit: false, result: { kind: 'not-joinable' } };
+        }
+        if (Object.keys(current.players).length >= MAX_PLAYERS) {
+          return { commit: false, result: { kind: 'full' } };
+        }
+        const next = addPlayerToSession(current, {
+          playerId,
+          displayName: who.displayName,
+          role: who.role,
+        });
+        return { commit: true, value: next, result: { kind: 'added', state: next } };
+      },
+    );
+
+    if (result.kind === 'vanished') {
+      // Session evicted between the pre-read and the transaction.
+      return {
+        ok: false,
+        code: 'SESSION_NOT_FOUND',
+        message: "That code doesn't match an open session.",
+      };
+    }
+    if (result.kind === 'rejoin') {
+      // Became a rejoin between the fast-path read and the transaction —
+      // converge as the fast path would; reload for the freshest snapshot.
+      const fresh = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
+      await socket.join(sessionRoom(sessionId));
+      socket.data.sessionId = sessionId;
+      socket.data.playerId = playerId;
+      if (fresh !== null) socket.emit('SESSION_STATE', fresh);
+      return { ok: true };
+    }
+    if (result.kind === 'not-joinable') {
+      return {
+        ok: false,
+        code: 'SESSION_NOT_JOINABLE',
+        message: 'That session has already started.',
+      };
+    }
+    if (result.kind === 'full') {
+      return {
+        ok: false,
+        code: 'SESSION_FULL',
+        message: 'That session is full — 16 is the limit.',
+      };
+    }
+
+    // result.kind === 'added' — broadcast the committed snapshot the store
+    // threaded back (not a re-read), so the broadcast can't reflect a later
+    // interleaving write. Join the room BEFORE broadcasting so the joiner
+    // receives their own join. Broadcast FIRST (before the reattach-record
+    // write) so the roster update isn't delayed behind a Redis round-trip.
+    await socket.join(sessionRoom(sessionId));
+    socket.data.sessionId = sessionId;
+    socket.data.playerId = playerId;
+    io.to(sessionRoom(sessionId)).emit('SESSION_STATE', result.state);
+    if (mintedToken !== null) {
+      await storeReattachRecord(deps.redis, sessionId, mintedToken, {
+        playerId,
+        displayName: who.displayName,
+        role: who.role,
+      });
+      // Private identity packet to the joiner only. AR15: never log the token.
+      socket.emit('SESSION_IDENTITY', { sessionId, playerId, reattachToken: mintedToken });
+    }
+    deps.log.info({ sessionId, playerId, role: who.role }, 'player joined');
+    return { ok: true };
+  };
+
   // Identity resolution middleware (Story 2.7): resolve a presented reattach
   // token into socket.data.playerId BEFORE any handler or the connection event
   // runs. Optional identity, NEVER access control — a bad/absent/expired token
@@ -842,6 +1026,9 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
     }
     // Re-attach a reconnecting socket whose token the middleware resolved.
     void restoreReattachedSocket(io, deps, socket);
+    // A returning player changes which seats are dropped, and a returning
+    // Facilitator needs their open reclaim prompts back (they live in memory).
+    if (socket.data.sessionId !== undefined) void refreshReclaims(socket.data.sessionId);
 
     socket.on('SESSION_CREATE', async (payload, ack) => {
       // A hand-rolled client can omit the ack — without this guard, calling it throws.
@@ -934,13 +1121,6 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
           recoverable: true,
         });
 
-      // Durable identity (Story 2.7): reuse an id already resolved from a
-      // reattach token (set by the reconnect middleware), else mint a fresh one.
-      // Only a fresh identity gets a new token + reattach record + SESSION_IDENTITY.
-      const existingPlayerId = socket.data.playerId;
-      const playerId = existingPlayerId ?? randomUUID();
-      const mintedToken = existingPlayerId === undefined ? randomUUID() : null;
-
       try {
         const sessionId = await deps.redis.getJSON<string>(joinCodeKey(parsed.joinCode));
         if (sessionId === null) {
@@ -955,96 +1135,63 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
           return;
         }
 
-        // Already in the roster (by durable id): converge idempotently — re-assert
-        // room membership, re-send the snapshot, change nothing, broadcast nothing.
-        if (state.players[playerId] !== undefined) {
+        // Already in the roster (by durable id — one the reconnect middleware
+        // resolved from a reattach token): converge idempotently — re-assert room
+        // membership, re-send the snapshot, change nothing, broadcast nothing.
+        const knownPlayerId = socket.data.playerId;
+        if (knownPlayerId !== undefined && state.players[knownPlayerId] !== undefined) {
+          await dropReclaimFor(socket.id);
           await socket.join(sessionRoom(sessionId));
           socket.data.sessionId = sessionId;
-          socket.data.playerId = playerId;
           socket.emit('SESSION_STATE', state);
           return;
         }
 
-        // Capacity (AC 1) and the join-window (AC 2/3) are evaluated ATOMICALLY
-        // against the WATCHed state inside updateJSON — a plain read-check ahead
-        // of a separate write let two joins at 15 occupancy both pass and reach
-        // 17 (deferred-work.md:65). The mutate is pure and may run once per retry;
-        // per-attempt meaning rides out on `result`. 'between-rounds' admits;
-        // Epic 8 owns relay eligibility for a late joiner. The roster is keyed by
-        // the durable playerId (Story 2.7), never socket.id.
-        const { result } = await deps.redis.updateJSON<SessionState, JoinOutcome>(
-          sessionKey(sessionId),
-          (current) => {
-            if (current === null) return { commit: false, result: { kind: 'vanished' } };
-            if (current.players[playerId] !== undefined) {
-              return { commit: false, result: { kind: 'rejoin' } };
-            }
-            if (current.status !== 'lobby' && current.status !== 'between-rounds') {
-              return { commit: false, result: { kind: 'not-joinable' } };
-            }
-            if (Object.keys(current.players).length >= MAX_PLAYERS) {
-              return { commit: false, result: { kind: 'full' } };
-            }
-            const next = addPlayerToSession(current, {
-              playerId,
+        // SEAT RECLAIM: outside the lobby, a seat nobody is connected to may be
+        // this very person coming back without their tab (and so without their
+        // reattach token). Hold the join and let the Facilitator say which it is,
+        // rather than refusing them or seating them as a stranger beside their
+        // own ghost. The lobby needs none of this: a dropped lobby seat is freed
+        // after the grace window and the player simply joins again.
+        if (state.status !== 'lobby') {
+          const seats = droppedSeatIds(
+            state,
+            connectedPlayerIds(io.sockets.sockets.values(), sessionId),
+            parsed.displayName,
+          );
+          if (seats.length > 0) {
+            const prior = reclaims.forSocket(socket.id);
+            const request = reclaims.open({
+              sessionId,
+              socketId: socket.id,
               displayName: parsed.displayName,
               role: parsed.role,
             });
-            return { commit: true, value: next, result: { kind: 'added', state: next } };
-          },
-        );
-
-        if (result.kind === 'vanished') {
-          // Session evicted between the pre-read and the transaction.
-          notFound();
-          return;
-        }
-        if (result.kind === 'rejoin') {
-          // Became a rejoin between the fast-path read and the transaction —
-          // converge as the fast path would; reload for the freshest snapshot.
-          const fresh = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
-          await socket.join(sessionRoom(sessionId));
-          socket.data.sessionId = sessionId;
-          socket.data.playerId = playerId;
-          if (fresh !== null) socket.emit('SESSION_STATE', fresh);
-          return;
-        }
-        if (result.kind === 'not-joinable') {
-          socket.emit('ERROR', {
-            code: 'SESSION_NOT_JOINABLE',
-            message: 'That session has already started.',
-            recoverable: true,
-          });
-          return;
-        }
-        if (result.kind === 'full') {
-          socket.emit('ERROR', {
-            code: 'SESSION_FULL',
-            message: 'That session is full — 16 is the limit.',
-            recoverable: true,
-          });
-          return;
+            // Re-asking for a different session abandons the first request.
+            if (prior !== undefined && prior.requestId !== request?.requestId) {
+              reclaims.close(prior.requestId);
+              await tellReclaimClosed(prior);
+            }
+            if (request === null) {
+              socket.emit('ERROR', {
+                code: 'SEAT_RECLAIM_BUSY',
+                message: 'Too many people are waiting to get in. Try again in a moment.',
+                recoverable: true,
+              });
+              return;
+            }
+            socket.emit('SEAT_RECLAIM_PENDING');
+            announceReclaim(request, state);
+            deps.log.info({ sessionId, requestId: request.requestId }, 'join held for seat reclaim');
+            return;
+          }
         }
 
-        // result.kind === 'added' — broadcast the committed snapshot the store
-        // threaded back (not a re-read), so the broadcast can't reflect a later
-        // interleaving write. Join the room BEFORE broadcasting so the joiner
-        // receives their own join. Broadcast FIRST (before the reattach-record
-        // write) so the roster update isn't delayed behind a Redis round-trip.
-        await socket.join(sessionRoom(sessionId));
-        socket.data.sessionId = sessionId;
-        socket.data.playerId = playerId;
-        io.to(sessionRoom(sessionId)).emit('SESSION_STATE', result.state);
-        if (mintedToken !== null) {
-          await storeReattachRecord(deps.redis, sessionId, mintedToken, {
-            playerId,
-            displayName: parsed.displayName,
-            role: parsed.role,
-          });
-          // Private identity packet to the joiner only. AR15: never log the token.
-          socket.emit('SESSION_IDENTITY', { sessionId, playerId, reattachToken: mintedToken });
+        await dropReclaimFor(socket.id);
+        const admitted = await admitNewPlayer(socket, sessionId, parsed);
+        if (!admitted.ok) {
+          socket.emit('ERROR', { code: admitted.code, message: admitted.message, recoverable: true });
         }
-        deps.log.info({ sessionId, playerId, role: parsed.role }, 'player joined');
       } catch (err) {
         deps.log.error({ err, socketId: socket.id }, 'SESSION_JOIN failed');
         socket.emit('ERROR', {
@@ -2297,6 +2444,14 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
           await deps.redis.del(sessionKey(sessionId));
         });
 
+        // Anyone still waiting on a held join is told there is nothing to join.
+        for (const request of reclaims.forSession(sessionId)) {
+          reclaims.close(request.requestId);
+          io.sockets.sockets.get(request.socketId)?.emit('SEAT_RECLAIM_DECLINED', {
+            message: 'The facilitator closed the session.',
+          });
+        }
+
         // Drop every member (the Facilitator included) to the landing page. Clear
         // socket.data so a later disconnect schedules nothing for a dead session.
         const rooms = [sessionRoom(sessionId), teamRoom(sessionId, 'A'), teamRoom(sessionId, 'B'), loungeRoom(sessionId)];
@@ -2315,6 +2470,158 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
         deps.log.error({ err, socketId: socket.id }, 'SESSION_CLOSE failed');
         socket.emit('ERROR', { code: 'SESSION_CLOSE_FAILED', message: 'Could not close the session. Try again.', recoverable: true });
       }
+    });
+
+    // Facilitator answers a held join (seat reclaim): hand the joiner a dropped
+    // seat, admit them as a new player, or decline. Same shape as every
+    // Facilitator action: load → authority gate → act → notify. No ack.
+    socket.on('SEAT_RECLAIM_DECIDE', async (payload) => {
+      const parsed = parseSeatReclaimDecidePayload(payload);
+      if (!parsed.ok) {
+        socket.emit('ERROR', { code: 'INVALID_PAYLOAD', message: parsed.message, recoverable: true });
+        return;
+      }
+      const sessionId = socket.data.sessionId;
+      if (sessionId === undefined) {
+        socket.emit('ERROR', { code: 'NOT_IN_SESSION', message: "You're not in a session.", recoverable: true });
+        return;
+      }
+      try {
+        const state = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
+        if (state === null) {
+          socket.emit('ERROR', { code: 'NOT_IN_SESSION', message: "You're not in a session.", recoverable: true });
+          return;
+        }
+        // Authority gate FIRST — a non-facilitator probe learns nothing about
+        // which requests or seats exist.
+        if (!isSessionFacilitator(state, socket.data.playerId)) {
+          socket.emit('ERROR', {
+            code: 'NOT_FACILITATOR',
+            message: 'Only the facilitator lets players back in.',
+            recoverable: true,
+          });
+          return;
+        }
+
+        // The request must be this session's and its joiner still connected.
+        const request = reclaims.get(parsed.requestId);
+        const joiner =
+          request !== undefined && request.sessionId === sessionId
+            ? io.sockets.sockets.get(request.socketId)
+            : undefined;
+        if (request === undefined || request.sessionId !== sessionId || joiner === undefined) {
+          if (request !== undefined && request.sessionId === sessionId) reclaims.close(request.requestId);
+          socket.emit('SEAT_RECLAIM_CLOSED', { requestId: parsed.requestId });
+          socket.emit('ERROR', {
+            code: 'SEAT_RECLAIM_GONE',
+            message: 'That request is no longer open.',
+            recoverable: true,
+          });
+          return;
+        }
+
+        if (parsed.action === 'decline') {
+          reclaims.close(request.requestId);
+          joiner.emit('SEAT_RECLAIM_DECLINED', { message: "The facilitator didn't let you in." });
+          await tellReclaimClosed(request, state);
+          deps.log.info({ sessionId, requestId: request.requestId }, 'held join declined');
+          return;
+        }
+
+        if (parsed.action === 'new') {
+          // A refusal (wrong phase, full) goes to the Facilitator and leaves the
+          // request open — they can still hand over a seat or decline.
+          const admitted = await admitNewPlayer(joiner, sessionId, {
+            displayName: request.displayName,
+            role: request.role,
+          });
+          if (!admitted.ok) {
+            socket.emit('ERROR', { code: admitted.code, message: admitted.message, recoverable: true });
+            return;
+          }
+          reclaims.close(request.requestId);
+          await tellReclaimClosed(request, state);
+          await refreshReclaims(sessionId);
+          return;
+        }
+
+        // action === 'seat'. The seat must exist, must not be the Facilitator's
+        // (authority is never handed over by a prompt), and must still be empty.
+        const seat = state.players[parsed.playerId];
+        if (seat === undefined || isSessionFacilitator(state, parsed.playerId)) {
+          socket.emit('ERROR', {
+            code: 'INVALID_SEAT',
+            message: "That seat can't be handed over.",
+            recoverable: true,
+          });
+          announceReclaim(request, state);
+          return;
+        }
+        if (connectedPlayerIds(io.sockets.sockets.values(), sessionId).has(parsed.playerId)) {
+          socket.emit('ERROR', {
+            code: 'SEAT_TAKEN',
+            message: `${seat.displayName} is already connected.`,
+            recoverable: true,
+          });
+          announceReclaim(request, state);
+          return;
+        }
+
+        // Take the seat SYNCHRONOUSLY with the emptiness check above (no await
+        // between them), so two answers naming the same seat cannot both pass.
+        const previous = { sessionId: joiner.data.sessionId, playerId: joiner.data.playerId };
+        joiner.data.sessionId = sessionId;
+        joiner.data.playerId = parsed.playerId;
+        reclaims.close(request.requestId);
+        cancelPendingRemoval(sessionId, parsed.playerId);
+
+        // Rotate the seat's reattach token: the lost tab's token dies here, so
+        // it can never come back as this player. AR15: never log either token.
+        const reattachToken = randomUUID();
+        try {
+          await deleteReattachRecord(deps.redis, sessionId, parsed.playerId);
+          await storeReattachRecord(deps.redis, sessionId, reattachToken, {
+            playerId: parsed.playerId,
+            displayName: seat.displayName,
+            role: seat.role,
+          });
+        } catch (err) {
+          // Without a stored token the seat would be lost again on the first
+          // refresh — give it back and let them ask again.
+          joiner.data.sessionId = previous.sessionId;
+          joiner.data.playerId = previous.playerId;
+          joiner.emit('SEAT_RECLAIM_DECLINED', {
+            message: 'Something went wrong letting you back in. Try joining again.',
+          });
+          await tellReclaimClosed(request, state);
+          throw err;
+        }
+
+        // Identity FIRST (the client learns who it is), then the ordinary
+        // reconnect restore: rooms, snapshot, live bomb + timer, chapter
+        // assignment, lifeline tokens — and off the dropped list, which is what
+        // lets a disconnect pause be resumed again.
+        joiner.emit('SESSION_IDENTITY', { sessionId, playerId: parsed.playerId, reattachToken });
+        await restoreReattachedSocket(io, deps, joiner);
+        await tellReclaimClosed(request, state);
+        await refreshReclaims(sessionId);
+        deps.log.info(
+          { sessionId, playerId: parsed.playerId, requestId: request.requestId },
+          'dropped seat handed to a held join',
+        );
+      } catch (err) {
+        deps.log.error({ err, socketId: socket.id }, 'SEAT_RECLAIM_DECIDE failed');
+        socket.emit('ERROR', {
+          code: 'SEAT_RECLAIM_FAILED',
+          message: 'Could not let that player in. Try again.',
+          recoverable: true,
+        });
+      }
+    });
+
+    // The joiner gives up waiting. Nothing to answer — the request just closes.
+    socket.on('SEAT_RECLAIM_CANCEL', () => {
+      void dropReclaimFor(socket.id);
     });
 
     // Facilitator removes a player from the lobby roster (Story 2.7, AC 1/2).
@@ -2555,6 +2862,8 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
     // between-rounds/ended disconnects are Epic 8 / FR13's pause concern. The
     // reattach record is always KEPT — disconnect frees the seat, not identity.
     socket.on('disconnect', () => {
+      // A held join dies with the joiner's socket (seat reclaim).
+      void dropReclaimFor(socket.id);
       const sessionId = socket.data.sessionId;
       const playerId = socket.data.playerId;
       if (sessionId === undefined || playerId === undefined) return;
@@ -2580,6 +2889,8 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
       // Story 8.7 (FR13): a mid-round (active) participant disconnect ALSO auto-
       // pauses the round immediately (the lobby removal above no-ops there).
       void autoPauseOnDisconnect(io, deps, sessionId, playerId);
+      // This seat is now dropped: any held join may be offered it.
+      void refreshReclaims(sessionId);
     });
   });
 }

@@ -11,12 +11,16 @@ import type {
   SessionRemovedPayload,
   ExpertChapterAssignmentPayload,
   ExpertManualPositionPayload,
+  SeatReclaimRequestPayload,
+  SeatReclaimClosedPayload,
+  SeatReclaimDeclinedPayload,
 } from '@bomb-squad/shared';
 import type { TimerState } from '@bomb-squad/shared';
 import type { AppClientSocket } from './socket.js';
 import { noteTimerBroadcast, resetClockOffset } from './serverClock.js';
 import { setIdentity, clearIdentity } from './identity.js';
 import { useGameStore } from '../store/gameStore.js';
+import { useSeatReclaimStore } from '../store/seatReclaimStore.js';
 import { LIFELINE, PAUSE } from '../audio/cues.js';
 import { playDefused, playExploded, playModuleUpdate, playStrike } from '../audio/gameSounds.js';
 import { playSound } from '../audio/player.js';
@@ -129,6 +133,8 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   // re-attach via the handshake auth. AR15: the token is a secret — never log it.
   const onIdentity = (payload: SessionIdentityPayload) => {
     setIdentity(payload);
+    // An identity packet is also how a held join learns it was let in.
+    useSeatReclaimStore.getState().setHeld('none');
     // Reactively record the durable playerId so the "You" tag / role routing
     // update immediately on first join (a sessionStorage write is not reactive).
     setMyPlayerId(payload.playerId);
@@ -140,8 +146,21 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   const onRemoved = (payload: SessionRemovedPayload) => {
     clearIdentity();
     socket.auth = {};
+    useSeatReclaimStore.getState().clearRequests();
     clearSession(payload.message);
   };
+
+  // Seat reclaim. Facilitator side: held joins to answer (upsert — the server
+  // re-sends one whenever its list of free seats changes) and their dismissal.
+  const onSeatReclaimRequest = (payload: SeatReclaimRequestPayload) =>
+    useSeatReclaimStore.getState().upsertRequest(payload);
+  const onSeatReclaimClosed = (payload: SeatReclaimClosedPayload) =>
+    useSeatReclaimStore.getState().closeRequest(payload.requestId);
+  // Joiner side: our own SESSION_JOIN was held for the Facilitator, then either
+  // SESSION_IDENTITY arrives (let in — see onIdentity) or this refusal does.
+  const onSeatReclaimPending = () => useSeatReclaimStore.getState().setHeld('waiting');
+  const onSeatReclaimDeclined = (payload: SeatReclaimDeclinedPayload) =>
+    useSeatReclaimStore.getState().setHeld('declined', payload.message);
 
   const onConnect = () => setConnection('connected');
   // Drop the server-clock offset on disconnect so a reconnect can't carry a
@@ -149,6 +168,12 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   const onDisconnect = () => {
     resetClockOffset();
     setConnection('disconnected');
+    // The server keeps held joins per socket: ours is gone with the connection
+    // (say so rather than wait forever), and a Facilitator's prompts are re-sent
+    // on reconnect, so drop the stale copies.
+    const reclaim = useSeatReclaimStore.getState();
+    reclaim.clearRequests();
+    if (reclaim.held === 'waiting') reclaim.setHeld('lost');
   };
   const onConnectError = () => setConnection('disconnected');
   // Manager-level event: fires on every auto-reconnect attempt, so the UI
@@ -158,6 +183,10 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   socket.on('SESSION_STATE', setSession);
   socket.on('SESSION_IDENTITY', onIdentity);
   socket.on('SESSION_REMOVED', onRemoved);
+  socket.on('SEAT_RECLAIM_REQUEST', onSeatReclaimRequest);
+  socket.on('SEAT_RECLAIM_CLOSED', onSeatReclaimClosed);
+  socket.on('SEAT_RECLAIM_PENDING', onSeatReclaimPending);
+  socket.on('SEAT_RECLAIM_DECLINED', onSeatReclaimDeclined);
   socket.on('BOMB_INIT', setBomb);
   socket.on('MODULE_UPDATE', onModuleUpdate);
   socket.on('TIMER_UPDATE', onTimerUpdate);
@@ -183,6 +212,10 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
     socket.off('SESSION_STATE', setSession);
     socket.off('SESSION_IDENTITY', onIdentity);
     socket.off('SESSION_REMOVED', onRemoved);
+    socket.off('SEAT_RECLAIM_REQUEST', onSeatReclaimRequest);
+    socket.off('SEAT_RECLAIM_CLOSED', onSeatReclaimClosed);
+    socket.off('SEAT_RECLAIM_PENDING', onSeatReclaimPending);
+    socket.off('SEAT_RECLAIM_DECLINED', onSeatReclaimDeclined);
     socket.off('BOMB_INIT', setBomb);
     socket.off('MODULE_UPDATE', onModuleUpdate);
     socket.off('TIMER_UPDATE', onTimerUpdate);

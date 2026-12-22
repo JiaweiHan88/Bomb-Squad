@@ -29,4 +29,8 @@ export type {
   SessionIdentityPayload,
   SessionRemovedPayload,
   SessionEndPayload,
+  SeatReclaimRequestPayload,
+  SeatReclaimDecidePayload,
+  SeatReclaimClosedPayload,
+  SeatReclaimDeclinedPayload,
 } from './payloads.js';
