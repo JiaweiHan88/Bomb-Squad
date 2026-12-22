@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import ManualViewer from './ManualViewer.js';
 import { buildChapters } from './chapters.js';
-import { DEV_MANUAL_PAGES } from './devManualFixtures.js';
+import { devManualPages } from './devManualFixtures.js';
+import { useUiStore } from '../store/uiStore.js';
 
 /**
  * Dev harness for the manual viewer (Story 5.2) — mounted at `/dev/manual` by
@@ -11,7 +12,9 @@ import { DEV_MANUAL_PAGES } from './devManualFixtures.js';
  * position but emits nothing (see publishPosition.ts).
  */
 export default function DevManualHarness() {
-  const chapters = useMemo(() => buildChapters(DEV_MANUAL_PAGES), []);
+  // Follows the stored manual language, like the real round manual does.
+  const manualLocale = useUiStore((s) => s.manualLocale);
+  const chapters = useMemo(() => buildChapters(devManualPages(manualLocale)), [manualLocale]);
   // No AppShell on a dev route: give the viewer the window to fill.
   return (
     <div className="flex h-dvh flex-col">

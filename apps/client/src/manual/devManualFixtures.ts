@@ -1,4 +1,4 @@
-import type { ManualPage } from '@bomb-squad/shared';
+import type { Locale, ManualPage } from '@bomb-squad/shared';
 import {
   getEdgeworkManualPages,
   getWiresManualPages,
@@ -37,49 +37,51 @@ const stub = (chapterId: string, chapterTitle: string): ManualPage => ({
   ],
 });
 
-export const DEV_MANUAL_PAGES: ManualPage[] = [
+/** The fixture manual in the given language (the harness follows the stored
+ *  manual language, so the EN / 中文 / RU switch works on `/dev/manual`). */
+export const devManualPages = (locale: Locale = 'en'): ManualPage[] => [
   // Wires: CANONICAL content from the module's getManualPages() (Story 5.3) —
   // the rule tables render from the same data solveWires() evaluates.
-  ...getWiresManualPages(),
+  ...getWiresManualPages(locale),
   // The Button: CANONICAL content from the module's getManualPages() (Story 5.4)
   // — the decision + release tables render from the same data the solver uses.
-  ...getButtonManualPages(),
+  ...getButtonManualPages(locale),
   // Keypads: CANONICAL content from the module's getManualPages() (Story 6.1)
   // — the six-column reference table renders from the same KEYPAD_COLUMNS the
   // solver uses.
-  ...getKeypadsManualPages(),
+  ...getKeypadsManualPages(locale),
   // Simon Says: CANONICAL content from the module's getManualPages() (Story 7.2)
   // — both translation tables (vowel/no-vowel × 3 strike rows) render from the
   // same SIMON_TABLES the solver reads.
-  ...getSimonSaysManualPages(),
+  ...getSimonSaysManualPages(locale),
   // Memory: CANONICAL content from the module's getManualPages() (Story 7.3) —
   // the five stage tables render from the same MEMORY_RULES the solver reads.
   // Its five stage tables + intro make it the longest chapter here, so it still
   // exercises per-chapter scroll memory (AC2) — the intent of the old fixture.
-  ...getMemoryManualPages(),
+  ...getMemoryManualPages(locale),
   // Morse Code: CANONICAL content from the module's getManualPages() (Story 7.4)
   // — the full Morse chart + the 16-row word→frequency table render from the same
   // MORSE_ALPHABET / MORSE_TABLE constants the solver reads.
-  ...getMorseCodeManualPages(),
+  ...getMorseCodeManualPages(locale),
   // Complicated Wires: CANONICAL content from the module's getManualPages()
   // (Story 7.1) — the cut-code legend + the Venn diagram, whose region letters
   // come from the same lookup the solver evaluates.
-  ...getComplicatedWiresManualPages(),
+  ...getComplicatedWiresManualPages(locale),
   // Wire Sequences: CANONICAL content from the module's getManualPages()
   // (Story 6.3) — the three colour occurrence tables render from the same
   // CUT_RULES the reducer reads.
-  ...getWireSequencesManualPages(),
+  ...getWireSequencesManualPages(locale),
   // Who's on First: CANONICAL content from the module's getManualPages()
   // (Story 6.2) — both the Step-1 display→position grid and the Step-2 label
   // priority lists render from the same tables the solver reads.
-  ...getWhosOnFirstManualPages(),
+  ...getWhosOnFirstManualPages(locale),
   // Passwords: CANONICAL content from the module's getManualPages() (Story 5.5)
   // — the 35-word list renders from the same PASSWORD_WORDS the solver checks.
-  ...getPasswordsManualPages(),
+  ...getPasswordsManualPages(locale),
   // Mazes: CANONICAL content from the module's getManualPages() (Story 6.4) —
   // all 9 maze diagrams (walls + markers) render from the same MAZE_LAYOUTS the
   // reducer reads, via the additive ManualSection.mazes structured field.
-  ...getMazesManualPages(),
+  ...getMazesManualPages(locale),
   // Appendix: the bomb-casing reference (serial, batteries, indicators, ports).
-  ...getEdgeworkManualPages(),
+  ...getEdgeworkManualPages(locale),
 ];

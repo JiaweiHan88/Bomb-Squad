@@ -35,6 +35,7 @@ export type {
   IModule,
   Locale,
 } from './module.js';
+export { LOCALES } from './module.js';
 export type {
   IndicatorLabel,
   PortType,

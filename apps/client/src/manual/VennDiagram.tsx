@@ -24,6 +24,24 @@ const DASH: Readonly<Record<ManualVennSet['line'], string | undefined>> = {
   'dash-dot': '14 7 0.1 7',
 };
 
+/** Longest set name (in characters) printed on one line beside the frame. */
+const LABEL_LINE_CHARS = 11;
+
+/**
+ * A set name too long for the side margin (Russian "Красная полоса") is split
+ * at the space nearest its middle and printed on two lines; short names stay on
+ * one. Names without a space (Chinese) are never split.
+ */
+export function vennLabelLines(label: string): string[] {
+  if (label.length <= LABEL_LINE_CHARS || !label.includes(' ')) return [label];
+  const mid = label.length / 2;
+  let cut = -1;
+  for (let i = 0; i < label.length; i++) {
+    if (label[i] === ' ' && (cut < 0 || Math.abs(i - mid) < Math.abs(cut - mid))) cut = i;
+  }
+  return [label.slice(0, cut), label.slice(cut + 1)];
+}
+
 export function VennDiagram({ venn }: { venn: ManualVenn }) {
   const { width, height } = venn;
   return (
@@ -70,7 +88,16 @@ export function VennDiagram({ venn }: { venn: ManualVenn }) {
                 fontWeight={700}
                 fill={ink}
               >
-                {set.label}
+                {vennLabelLines(set.label).map((line, k, lines) => (
+                  <tspan
+                    key={k}
+                    x={set.labelX + (set.labelAnchor === 'end' ? -4 : 4)}
+                    // Lines are centred on the leader's end point.
+                    dy={k === 0 ? `${-0.55 * (lines.length - 1)}em` : '1.1em'}
+                  >
+                    {line}
+                  </tspan>
+                ))}
               </text>
             </g>
           );

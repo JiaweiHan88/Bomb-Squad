@@ -431,10 +431,11 @@ describe('getWireSequencesManualPages — renders exactly CUT_RULES (no divergen
   });
 
   it('warns against switching panels early, in every locale', () => {
-    const text = (locale: 'en' | 'zh') =>
+    const text = (locale: 'en' | 'zh' | 'ru') =>
       getWireSequencesManualPages(locale)[0].sections.map((s) => s.content).join(' ');
     expect(text('en')).toContain('Moving on too early is a strike');
     expect(text('zh')).toContain('过早切换会记一次失误');
+    expect(text('ru')).toContain('Слишком ранний переход — ошибка');
   });
 
   it('each colour column reconstructs CUT_RULES cell-for-cell', () => {

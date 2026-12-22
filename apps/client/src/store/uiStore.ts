@@ -1,12 +1,13 @@
 import { create } from 'zustand';
-import type { Locale } from '@bomb-squad/shared';
+import { LOCALES, type Locale } from '@bomb-squad/shared';
 
 /** Persist the manual language across reloads (a lightweight, self-contained
  *  preference — the rest of uiStore stays in-memory). Guarded for SSR/tests. */
 const LOCALE_KEY = 'bombsquad.manualLocale';
 const loadLocale = (): Locale => {
   try {
-    return localStorage.getItem(LOCALE_KEY) === 'zh' ? 'zh' : 'en';
+    const stored = localStorage.getItem(LOCALE_KEY);
+    return (LOCALES as readonly (string | null)[]).includes(stored) ? (stored as Locale) : 'en';
   } catch {
     return 'en';
   }

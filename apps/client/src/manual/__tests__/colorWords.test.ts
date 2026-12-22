@@ -32,6 +32,47 @@ describe('splitColorWords', () => {
     expect(splitColorWords('redo the rewhitening')).toEqual([{ text: 'redo the rewhitening' }]);
   });
 
+  it('tags Russian colour adjectives in every gender, number and case', () => {
+    const tagged = (text: string) => splitColorWords(text).filter((r) => r.colorWord).map((r) => [r.text, r.colorWord]);
+    expect(tagged('Красная полоса, синяя полоса')).toEqual([
+      ['Красная', 'red'],
+      ['синяя', 'blue'],
+    ]);
+    expect(tagged('белым огоньком к красному треугольнику')).toEqual([
+      ['белым', 'white'],
+      ['красному', 'red'],
+    ]);
+    expect(tagged('Жёлтые батарейки в чёрных держателях, желтый и черный')).toEqual([
+      ['Жёлтые', 'yellow'],
+      ['чёрных', 'black'],
+      ['желтый', 'yellow'],
+      ['черный', 'black'],
+    ]);
+    expect(tagged('синего, синим, синие, белое и красное')).toEqual([
+      ['синего', 'blue'],
+      ['синим', 'blue'],
+      ['синие', 'blue'],
+      ['белое', 'white'],
+      ['красное', 'red'],
+    ]);
+  });
+
+  it('does not tag Russian words that merely share a colour stem', () => {
+    expect(splitColorWords('белок, черновик, синхронно, красноречие, Белгород')).toEqual([
+      { text: 'белок, черновик, синхронно, красноречие, Белгород' },
+    ]);
+  });
+
+  it('tags English and Russian side by side, keeping whole-word edges next to Cyrillic', () => {
+    expect(splitColorWords('Красный (Red)')).toEqual([
+      { text: 'Красный', colorWord: 'red' },
+      { text: ' (' },
+      { text: 'Red', colorWord: 'red' },
+      { text: ')' },
+    ]);
+    expect(splitColorWords('redкрасный')).toEqual([{ text: 'redкрасный' }]);
+  });
+
   it('every taggable word has an ink defined', () => {
     for (const word of ['red', 'blue', 'white', 'yellow', 'black']) {
       expect(MANUAL_COLOR_INKS[word]).toMatch(/^#[0-9A-F]{6}$/i);

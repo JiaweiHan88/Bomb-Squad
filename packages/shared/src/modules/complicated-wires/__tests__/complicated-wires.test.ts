@@ -408,4 +408,11 @@ describe('getComplicatedWiresManualPages — renders the same constant the solve
     expect(zh.sets[0]!.label).toBe('红条纹');
     expect(zh.regions.map((r) => r.text)).toEqual(venn!.regions.map((r) => r.text));
   });
+
+  it('translates names and readings in ru but keeps the code letters', () => {
+    const ru = flattenManualSections(getComplicatedWiresManualPages('ru')[0]!.sections).find((s) => s.venn)!.venn!;
+    expect(ru.sets.map((s) => s.label)).toEqual(['Красная полоса', 'Синяя полоса', 'Звезда', 'LED']);
+    expect(ru.regions.map((r) => r.text)).toEqual(venn!.regions.map((r) => r.text));
+    expect(ru.regions.find((r) => r.members.every((m) => !m))!.alt).toMatch(/^Нет признаков: /);
+  });
 });

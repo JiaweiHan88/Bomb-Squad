@@ -8,7 +8,8 @@
  * then scrolls the whole page instead of the chapter.
  *
  * Checked at the smallest supported window (1280 × 720), where it is tightest,
- * in both places the manual appears: preparation and the live round.
+ * in both places the manual appears: preparation and the live round — and in
+ * Russian, whose longer chapter titles wrap in the list.
  */
 import { test, expect, type Page } from '@playwright/test';
 import { assignTeam, hostSession, joinSession, openPreparation, startTheRound } from '../helpers/session.js';
@@ -86,6 +87,12 @@ test('the manual fills the space under the header and only the sheet scrolls', a
     // Live round: the same manual, directly under the header.
     await startTheRound(page);
     await expect(grace!.getByText(PREP_MANUAL_LINE)).toHaveCount(0, { timeout: 30_000 });
+    await expectManualFillsWindow(grace!);
+
+    // Russian runs longest (several chapter titles wrap in the list): every
+    // chapter must still be on screen, and still only the sheet scrolls.
+    await grace!.getByRole('button', { name: 'RU', exact: true }).click();
+    await expect(grace!.locator(`${NAV} button`).first()).toContainText('Провода');
     await expectManualFillsWindow(grace!);
   } finally {
     await Promise.all(contexts.map((c) => c.close()));

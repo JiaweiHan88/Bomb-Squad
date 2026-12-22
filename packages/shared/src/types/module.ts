@@ -3,11 +3,13 @@ import type { Reducer } from './reducer.js';
 
 /**
  * Supported manual languages. `'en'` is the authoritative source (all on-bomb
- * literal tokens live in English); `'zh'` is a Simplified-Chinese translation of
- * the PROSE only — table row values (words, symbols, labels the Defuser reads off
- * the bomb) stay identical across locales so Defuser↔Expert communication holds.
+ * literal tokens live in English); `'zh'` (Simplified Chinese) and `'ru'`
+ * (Russian) translate the PROSE only — table row values (words, symbols, labels
+ * the Defuser reads off the bomb) stay identical across locales so
+ * Defuser↔Expert communication holds.
  */
-export type Locale = 'en' | 'zh';
+export const LOCALES = ['en', 'zh', 'ru'] as const;
+export type Locale = (typeof LOCALES)[number];
 
 export interface ManualTable {
   headers: string[];

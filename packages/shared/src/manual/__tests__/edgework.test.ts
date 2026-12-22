@@ -28,7 +28,7 @@ describe('bomb-casing appendix', () => {
   });
 
   it('describes every port in both languages (the bomb prints no port names)', () => {
-    for (const locale of ['en', 'zh'] as const) {
+    for (const locale of ['en', 'zh', 'ru'] as const) {
       const ports = getEdgeworkManualPages(locale)[0]!.sections.find((s) => s.ports !== undefined)!.ports!;
       for (const entry of ports.entries) expect(entry.description.length).toBeGreaterThan(8);
     }
@@ -58,5 +58,18 @@ describe('bomb-casing appendix', () => {
     expect(zh!.sections.map((s) => s.table?.rows.length)).toEqual(page!.sections.map((s) => s.table?.rows.length));
     expect(cells(zh!.sections[3]!.table!.rows)).toEqual([...INDICATOR_LABELS]);
     expect(zh!.sections[4]!.ports!.entries.map((e) => e.port)).toEqual([...PORT_TYPES]);
+  });
+
+  it('has the same structure in ru, with the label and port lists unchanged and the same ranges', () => {
+    const [ru] = getEdgeworkManualPages('ru');
+    expect(ru!.chapterId).toBe(EDGEWORK_CHAPTER_ID);
+    expect(ru!.chapterTitle).toBe('Приложение: корпус бомбы');
+    expect(ru!.sections).toHaveLength(page!.sections.length);
+    expect(ru!.sections.map((s) => s.table?.rows.length)).toEqual(page!.sections.map((s) => s.table?.rows.length));
+    expect(cells(ru!.sections[3]!.table!.rows)).toEqual([...INDICATOR_LABELS]);
+    expect(ru!.sections[4]!.ports!.entries.map((e) => e.port)).toEqual([...PORT_TYPES]);
+    expect(ru!.sections[2]!.content).toContain(`от 0 до ${MAX_BATTERIES}`);
+    expect(ru!.sections[3]!.content).toContain(`от 0 до ${MAX_INDICATORS}`);
+    expect(ru!.sections[4]!.content).toContain(`от 0 до ${PORT_TYPES.length}`);
   });
 });

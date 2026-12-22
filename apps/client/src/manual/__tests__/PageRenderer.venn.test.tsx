@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getComplicatedWiresManualPages, getComplicatedWiresVenn } from '@bomb-squad/shared';
 import PageRenderer from '../PageRenderer.js';
 import { MANUAL_COLOR_INKS } from '../colorWords.js';
+import { vennLabelLines } from '../VennDiagram.js';
 
 /**
  * PageRenderer's Venn branch: the Complicated Wires cut codes render as a drawn
@@ -44,5 +45,19 @@ describe('PageRenderer Venn branch', () => {
     );
     expect(items).toEqual(venn.regions.map((r) => r.alt));
     expect(items).toContain('Red stripe + Star: C');
+  });
+});
+
+describe('vennLabelLines', () => {
+  it('keeps short and space-free names on one line', () => {
+    expect(vennLabelLines('Red stripe')).toEqual(['Red stripe']);
+    expect(vennLabelLines('Blue stripe')).toEqual(['Blue stripe']);
+    expect(vennLabelLines('红条纹')).toEqual(['红条纹']);
+    expect(vennLabelLines('LED')).toEqual(['LED']);
+  });
+
+  it('splits a long name at the space nearest its middle', () => {
+    expect(vennLabelLines('Красная полоса')).toEqual(['Красная', 'полоса']);
+    expect(vennLabelLines('Синяя полоса')).toEqual(['Синяя', 'полоса']);
   });
 });

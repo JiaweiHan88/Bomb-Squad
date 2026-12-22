@@ -7,6 +7,8 @@ import { searchChapters } from './search.js';
 import { publishManualPosition } from './publishPosition.js';
 import PageRenderer from './PageRenderer.js';
 import { SketchView } from './Sketch.js';
+import { LOCALES } from '@bomb-squad/shared';
+import { LOCALE_LABELS } from './localeLabels.js';
 
 /**
  * The Expert's defusal handbook (Story 5.2). Visual spec: mockup
@@ -274,7 +276,7 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
             aria-label="Manual language"
             style={{ borderColor: '#2A242F' }}
           >
-            {(['en', 'zh'] as const).map((loc) => {
+            {LOCALES.map((loc) => {
               const active = manualLocale === loc;
               return (
                 <button
@@ -288,7 +290,7 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
                       : 'text-ink-muted hover:bg-white/5 hover:text-ink-primary'
                   }`}
                 >
-                  {loc === 'en' ? 'EN' : '中文'}
+                  {LOCALE_LABELS[loc]}
                 </button>
               );
             })}
@@ -313,7 +315,7 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
                 aria-disabled={locked || undefined}
                 onClick={locked ? undefined : () => selectChapter(chapter.chapterId)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex flex-none items-center gap-2.5 rounded-md px-3 py-[3px] text-left font-manual text-md leading-tight transition-colors ${
+                className={`flex flex-none items-center gap-2.5 rounded-md px-3 py-[2px] text-left font-manual text-md leading-[1.1] transition-colors ${
                   locked
                     ? 'cursor-default text-ink-muted opacity-40'
                     : active
@@ -410,7 +412,7 @@ export default function ManualViewer({ chapters, assignedChapterIds, followChapt
             <span className="font-manual text-[56px] font-bold leading-none text-bakelite">
               {currentIndex}
             </span>
-            <h1 className="font-manual text-[40px] font-bold tracking-[-0.01em]">
+            <h1 className="font-manual text-[40px] font-bold leading-[1.15] tracking-[-0.01em]">
               {current.chapterTitle}
             </h1>
           </div>

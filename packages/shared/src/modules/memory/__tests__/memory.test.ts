@@ -367,6 +367,8 @@ describe('getMemoryManualPages — renders the same constant the solver reads', 
       for (const [locale, heading, position, label] of [
         ['en', `Stage ${s}`, 'position', 'label'],
         ['zh', `第 ${s} 阶段`, '位置', '标签'],
+        // Russian inflects the nouns (позицию, надпись): match on the stems.
+        ['ru', `Этап ${s}`, 'позици', 'надпис'],
       ] as const) {
         const hint = flattenManualSections(getMemoryManualPages(locale)[0].sections).find((sec) => sec.heading === heading)!.content;
         expect(hint.includes(position)).toBe(needs('samePosition'));

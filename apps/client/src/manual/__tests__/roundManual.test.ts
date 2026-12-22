@@ -9,9 +9,17 @@ describe('round manual', () => {
   });
 
   it('keeps the same chapter order in every language (numbers survive a language switch)', () => {
-    expect(buildRoundManualChapters('zh').map((c) => c.chapterId)).toEqual(
-      buildRoundManualChapters('en').map((c) => c.chapterId),
-    );
+    for (const locale of ['zh', 'ru'] as const) {
+      expect(buildRoundManualChapters(locale).map((c) => c.chapterId)).toEqual(
+        buildRoundManualChapters('en').map((c) => c.chapterId),
+      );
+    }
+  });
+
+  it('builds a fully Russian manual: every chapter title is in Russian', () => {
+    const titles = buildRoundManualChapters('ru').map((c) => c.chapterTitle);
+    expect(titles).toHaveLength(CHAPTER_IDS.length + 1);
+    for (const title of titles) expect(title).toMatch(/[\u0400-\u04FF]/);
   });
 
   it('always unlocks the appendix for a restricted Expert, and leaves no restriction alone', () => {
