@@ -51,6 +51,11 @@ test('a browser Defuser solves a real round end-to-end; the scoreboard reflects 
     await openPreparation(page);
     await startTheRound(page);
 
+    // The Defuser hears the timer tick (once per displayed second). Wait for the
+    // first one BEFORE solving: a fast solve under load can otherwise finish
+    // inside the first second and the round never ticks — a race, not a bug.
+    await expect.poll(() => heardCues(defuserPage), { timeout: 15_000 }).toContain('tick');
+
     // The browser Defuser solves every module through the real canvas.
     await solveWiresBombInBrowser(defuserPage);
 

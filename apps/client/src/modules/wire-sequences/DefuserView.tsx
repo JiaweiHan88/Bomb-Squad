@@ -110,14 +110,16 @@ export function WireSequencesDefuserView({ moduleIndex }: ModuleDefuserViewProps
         x={(LEFT_X + RIGHT_X) / 2}
       />
 
-      {/* Panel indicator — top of the module. */}
+      {/* Panel indicator — top strip, right-aligned so it ends before the solve
+          LED (x 0.3) and starts clear of the bay's MOD-NN tag (x −0.3…−0.11),
+          above the grey plate (top y≈0.185). */}
       <Text
         font="/fonts/jetbrains-mono-700.ttf"
-        fontSize={0.05}
+        fontSize={0.038}
         color={LABEL_INK}
-        anchorX="center"
+        anchorX="right"
         anchorY="middle"
-        position={[0, 0.24, 0.02]}
+        position={[0.255, 0.215, 0.02]}
       >
         {`Panel ${current + 1} of ${panelCount}`}
       </Text>

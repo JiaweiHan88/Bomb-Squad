@@ -36,6 +36,13 @@ const FONT = '/fonts/jetbrains-mono-700.ttf';
 /** Display panel: narrowed and shifted left to make room for the stage lights. */
 const DISPLAY_W = 0.36;
 const DISPLAY_X = -0.05;
+/**
+ * Display row height. The bay's MOD-NN tag and solve LED sit on y≈0.21 (top
+ * strip, y 0.19–0.23), so the display row stays below 0.18 to leave the tag
+ * readable, and the button grid shifts down to make room.
+ */
+const DISPLAY_Y = 0.135;
+const DISPLAY_H = 0.085;
 /** Stage lights: a row of flat bars right of the display, stage 1 leftmost. */
 const LAMP_XS = [0.18, 0.24, 0.3] as const;
 const LAMP_SIZE: [number, number, number] = [0.044, 0.022, 0.012];
@@ -45,12 +52,12 @@ const BTN_H = 0.078;
 
 /** Grid position → local [x, y]. 0=TL,1=TR,2=ML,3=MR,4=BL,5=BR. */
 const GRID_XY: ReadonlyArray<readonly [number, number]> = [
-  [-0.19, 0.06],
-  [0.19, 0.06],
-  [-0.19, -0.04],
-  [0.19, -0.04],
-  [-0.19, -0.14],
-  [0.19, -0.14],
+  [-0.19, 0.04],
+  [0.19, 0.04],
+  [-0.19, -0.055],
+  [0.19, -0.055],
+  [-0.19, -0.15],
+  [0.19, -0.15],
 ];
 
 function selectWhosOnFirstData(moduleIndex: number) {
@@ -78,19 +85,19 @@ export function WhosOnFirstDefuserView({ moduleIndex }: ModuleDefuserViewProps) 
   return (
     <group>
       {/* Display panel (read-only). Empty string renders as a blank panel. */}
-      <group position={[DISPLAY_X, 0.19, 0.02]}>
+      <group position={[DISPLAY_X, DISPLAY_Y, 0.02]}>
         <mesh>
-          <boxGeometry args={[DISPLAY_W, 0.11, 0.02]} />
+          <boxGeometry args={[DISPLAY_W, DISPLAY_H, 0.02]} />
           <meshStandardMaterial color={PANEL} />
         </mesh>
-        <Text font={FONT} fontSize={0.06} color={PANEL_INK} anchorX="center" anchorY="middle" position={[0, 0, 0.02]}>
+        <Text font={FONT} fontSize={0.055} color={PANEL_INK} anchorX="center" anchorY="middle" position={[0, 0, 0.02]}>
           {board.display}
         </Text>
       </group>
 
       {/* Stage lights — progress only. Lit = stage completed. */}
       {LAMP_XS.slice(0, WOF_STAGE_COUNT).map((x, i) => (
-        <mesh key={i} name={`m${moduleIndex}-wof-stage-${i + 1}`} position={[x, 0.19, 0.02]}>
+        <mesh key={i} name={`m${moduleIndex}-wof-stage-${i + 1}`} position={[x, DISPLAY_Y, 0.02]}>
           <boxGeometry args={LAMP_SIZE} />
           <meshStandardMaterial
             color={i < completed ? LAMP_ON : LAMP_OFF}
