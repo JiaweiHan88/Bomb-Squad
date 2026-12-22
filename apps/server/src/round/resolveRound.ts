@@ -39,6 +39,7 @@ import type {
   TeamState,
   TimerState,
 } from '@bomb-squad/shared';
+import { isFailedOutcome } from '@bomb-squad/shared';
 import type { RedisStore } from '../state/redis.js';
 import { bombKey, roundKey, sessionKey, timerKey } from '../state/keys.js';
 import {
@@ -135,8 +136,8 @@ async function resolveRoundCeremony(
   const displayedElapsedMs = Math.round(Math.max(0, session.config.timerMs - remainingMs(timer, now)));
 
   // SCORED elapsed (Story 8.10 AC-1, Jay's decision): a FAILED round (3rd-strike
-  // `exploded` / `time-expired`) contributes a FULL-TIMER PENALTY — the full
-  // `timerMs` — so failing is never cheaper than a slow defuse (resolves the
+  // `exploded` / `time-expired`, or a Facilitator `aborted`) contributes a
+  // FULL-TIMER PENALTY — the full `timerMs` — so failing is never cheaper than a slow defuse (resolves the
   // bugs-epic8:15 fast-fail loophole). A successful `defused` records its real
   // displayed elapsed. A timeout already had displayed = timerMs, so the penalty is
   // a no-op there; only fast detonations are affected. This is the value recorded
@@ -281,10 +282,14 @@ async function resolveRoundCeremony(
   // (d) Announce this team's result. BOMB_DEFUSED for a defuse; BOMB_EXPLODED for
   // both failure outcomes (DETONATED vs TIME EXPIRED is a client-side label, not
   // a 3rd event).
+  // A Facilitator abort rides BOMB_EXPLODED with `aborted: true` (the client shows
+  // ROUND ABORTED, no detonation).
   const event = outcome === 'defused' ? 'BOMB_DEFUSED' : 'BOMB_EXPLODED';
   // Story 9.4: dual-target the lounge so a read-only spectator sees the same
   // resolution banner (DEFUSED / EXPLODED) the active team's Bomb Room gets.
-  deps.io.to(bombAudience(sessionId, teamId)).emit(event, { teamId, elapsedMs: displayedElapsedMs });
+  deps.io
+    .to(bombAudience(sessionId, teamId))
+    .emit(event, { teamId, elapsedMs: displayedElapsedMs, ...(outcome === 'aborted' ? { aborted: true } : {}) });
 
   deps.log.info({ sessionId, teamId, outcome, displayedElapsedMs, scoredElapsedMs }, 'round resolved');
 
@@ -297,7 +302,7 @@ async function resolveRoundCeremony(
     // Teams whose just-resolved round failed (Story 8.8) — drives the Facilitator's
     // "Retry round" affordance. Derived from the now-complete per-team outcomes.
     const failedTeams = (Object.entries(updatedRound.outcomes) as [TeamId, RoundOutcome][])
-      .filter(([, o]) => o === 'exploded' || o === 'time-expired')
+      .filter(([, o]) => isFailedOutcome(o))
       .map(([t]) => t);
     deps.io.to(sessionRoom(sessionId)).emit('SESSION_STATE', updatedSession);
     deps.io

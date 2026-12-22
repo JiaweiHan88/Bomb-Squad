@@ -8,7 +8,15 @@ import { useGameStore } from '../../store/gameStore.js';
 vi.mock('../../net/socket.js', () => ({ getSocket: vi.fn(), createSocket: vi.fn() }));
 import { getSocket } from '../../net/socket.js';
 import FinalScoreboard from '../FinalScoreboard.js';
-import { FINAL_WINNER, FINAL_DRAW, FINAL_COMPLETE, NEW_GAME, NEW_GAME_WAITING } from '../copy.js';
+import {
+  FINAL_WINNER,
+  FINAL_DRAW,
+  FINAL_COMPLETE,
+  NEW_GAME,
+  NEW_GAME_WAITING,
+  FINAL_ENDED_EARLY,
+  ROUND_ABORTED_LABEL,
+} from '../copy.js';
 
 let mock: MockSocket;
 
@@ -115,5 +123,40 @@ describe('FinalScoreboard — new game', () => {
       mock.fire('ERROR', { code: 'SESSION_RESTART_FAILED', message: 'Could not start a new game. Try again.', recoverable: true });
     });
     expect(screen.getByRole('alert')).toHaveTextContent('Could not start a new game');
+  });
+
+  it('an early end says so and names the rounds both teams played; aborted rounds show ⊘', () => {
+    const session = makeSession({
+      status: 'ended',
+      endedEarly: true,
+      roundNumber: 3,
+      players: { fac: makePlayer({ playerId: 'fac', displayName: 'Faci', role: 'facilitator' }) },
+      teams: {
+        A: makeTeam('A', ['p1', 'p1b'], {
+          currentDefuserIndex: 2,
+          cumulativeTimeMs: 340_000,
+          roundTimesMs: [40_000, 300_000],
+          roundOutcomes: ['defused', 'aborted'],
+        }),
+        B: makeTeam('B', ['p2', 'p2b'], {
+          currentDefuserIndex: 1,
+          cumulativeTimeMs: 60_000,
+          roundTimesMs: [60_000],
+          roundOutcomes: ['defused'],
+        }),
+      },
+    });
+    useGameStore.setState({ session, myPlayerId: 'fac', scoreboard: null });
+    render(<FinalScoreboard />);
+    expect(screen.getByTestId('final-ended-early')).toHaveTextContent(FINAL_ENDED_EARLY(1));
+    // Ranked on round 1 only: A (40s) beats B (60s) despite the bigger total.
+    expect(screen.getByTestId('final-headline')).toHaveTextContent(FINAL_WINNER('Team A'));
+    expect(within(screen.getByTestId('final-round-A-1')).getByLabelText(ROUND_ABORTED_LABEL)).toHaveTextContent('⊘');
+  });
+
+  it('a normal end shows no early-end note', () => {
+    seedEnded();
+    render(<FinalScoreboard />);
+    expect(screen.queryByTestId('final-ended-early')).not.toBeInTheDocument();
   });
 });

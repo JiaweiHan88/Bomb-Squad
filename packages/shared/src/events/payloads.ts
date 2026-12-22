@@ -115,6 +115,9 @@ export interface RoundEndPayload {
   teamId: TeamId;
   /** Elapsed defuse time in ms. For failures, time at the moment of failure. */
   elapsedMs: number;
+  /** BOMB_EXPLODED only: true when the Facilitator stopped the round
+   * (`'aborted'`), so the client shows ROUND ABORTED instead of a detonation. */
+  aborted?: boolean;
 }
 
 export interface ScoreboardPayload {
@@ -183,6 +186,13 @@ export interface SessionIdentityPayload {
  */
 export interface SessionRemovedPayload {
   message: string;
+}
+
+/** SESSION_END options. `early` lets the Facilitator end before the relay is
+ * finished (aborting a live round first); without it SESSION_END still requires
+ * a completed relay, so the normal "End session" button can never end early. */
+export interface SessionEndPayload {
+  early?: boolean;
 }
 
 /**

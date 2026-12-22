@@ -61,4 +61,26 @@ describe('endSession (Story 8.10)', () => {
     const state = { ...complete(), status: 'ended' as const };
     expect(endSession(state)).toBe(state);
   });
+
+  describe('early end (Facilitator "End game now")', () => {
+    it('ends an INCOMPLETE relay and marks it endedEarly', () => {
+      const state = complete();
+      state.teams.A!.currentDefuserIndex = 1;
+      const next = endSession(state, { early: true });
+      expect(next.status).toBe('ended');
+      expect(next.endedEarly).toBe(true);
+    });
+
+    it('a complete relay ended with early is a normal end (no endedEarly)', () => {
+      const next = endSession(complete(), { early: true });
+      expect(next.status).toBe('ended');
+      expect(next.endedEarly).toBeUndefined();
+    });
+
+    it('still requires between-rounds', () => {
+      const state = { ...complete(), status: 'active' as const };
+      expect(endSession(state, { early: true })).toBe(state);
+    });
+  });
 });
+

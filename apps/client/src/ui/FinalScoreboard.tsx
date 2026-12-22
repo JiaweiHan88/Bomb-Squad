@@ -18,6 +18,7 @@ import {
   NEW_GAME,
   NEW_GAME_HINT,
   NEW_GAME_WAITING,
+  FINAL_ENDED_EARLY,
   SCOREBOARD_TOTAL,
   SCOREBOARD_ROUND_LABEL,
   TEAM_A,
@@ -84,9 +85,17 @@ export default function FinalScoreboard() {
       <p className="mb-2 font-mono text-xs uppercase tracking-[0.34em] text-brass">{FINAL_EYEBROW}</p>
       <h2 className="mb-2 font-display text-3xl font-bold">{FINAL_HEADING}</h2>
       {/* Winner headline — the display font (UX-DR: "display headline font"). */}
-      <p data-testid="final-headline" className="mb-8 font-display text-4xl font-bold text-brass">
+      <p
+        data-testid="final-headline"
+        className={`font-display text-4xl font-bold text-brass ${session.endedEarly === true ? 'mb-3' : 'mb-8'}`}
+      >
         {headline}
       </p>
+      {session.endedEarly === true && (
+        <p data-testid="final-ended-early" className="mb-8 max-w-xl text-center text-sm text-ink-muted">
+          {FINAL_ENDED_EARLY(final.matchedRounds)}
+        </p>
+      )}
 
       <div className="grid w-full max-w-3xl gap-4 sm:grid-cols-2" data-testid="final-teams">
         {final.teams.map((team) => {

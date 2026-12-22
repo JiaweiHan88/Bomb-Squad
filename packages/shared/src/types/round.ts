@@ -6,10 +6,18 @@ import type { TeamId } from './session.js';
  * - `'defused'`    — every armed module solved (BombState.solved false→true).
  * - `'exploded'`   — the 3rd strike (BombState.strikes reached 3).
  * - `'time-expired'` — the server-authoritative timer hit 0.
+ * - `'aborted'`    — the Facilitator stopped the round (ROUND_ABORT, or an early
+ *   SESSION_END mid-round). Scored like a failure (full-timer penalty) and
+ *   retryable like one.
  *
  * Co-located here so server + client name outcomes without re-deriving them.
  */
-export type RoundOutcome = 'defused' | 'exploded' | 'time-expired';
+export type RoundOutcome = 'defused' | 'exploded' | 'time-expired' | 'aborted';
+
+/** Every outcome except a defuse is a failure: full-timer penalty, retryable. */
+export function isFailedOutcome(outcome: RoundOutcome | undefined): boolean {
+  return outcome === 'exploded' || outcome === 'time-expired' || outcome === 'aborted';
+}
 
 /**
  * Per-round state, stored at `session:{sessionId}:round:{n}` (architecture

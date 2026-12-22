@@ -111,6 +111,8 @@ export const ROUND_IN_PROGRESS = 'Round in progress.';
 export const RESULT_DEFUSED = 'DEFUSED.';
 export const RESULT_DETONATED = 'DETONATED.';
 export const RESULT_TIME_EXPIRED = 'TIME EXPIRED.';
+// The Facilitator stopped the round (ROUND_ABORT / early end mid-round).
+export const RESULT_ABORTED = 'ROUND ABORTED.';
 // Interim post-round line (Story 8.5) — shown briefly on the resolution banner
 // in the window between the scene hold and the between-rounds SESSION_STATE
 // arriving. No longer terminal: the Scoreboard surface (Story 8.6) takes over
@@ -131,6 +133,7 @@ export const SCOREBOARD_MODULES = (solved: number, total: number): string =>
   `${solved}/${total} modules`;
 export const ROUND_DEFUSED_LABEL = 'Defused';
 export const ROUND_FAILED_LABEL = 'Detonated';
+export const ROUND_ABORTED_LABEL = 'Aborted by the facilitator';
 // Facilitator advance control — opens the next round's Preparation phase.
 export const START_NEXT_ROUND = 'Start next round';
 // Non-facilitator standby line while the scoreboard is up.
@@ -162,6 +165,20 @@ export const FINAL_WINNER_BADGE = 'Winner';
 export const NEW_GAME = 'New game';
 export const NEW_GAME_HINT = 'Everyone returns to the lobby. Teams and settings are kept; scores reset.';
 export const NEW_GAME_WAITING = 'Waiting for the facilitator to start a new game.';
+/** `rounds` = the rounds both teams played (`FinalScoreboard.matchedRounds`). */
+export const FINAL_ENDED_EARLY = (rounds: number | undefined): string =>
+  rounds === undefined
+    ? 'The facilitator ended this game early.'
+    : `The facilitator ended this game early — ranked on the ${rounds === 1 ? 'first round' : `first ${rounds} rounds`} both teams played.`;
+
+// Facilitator controls menu (playtest 2026-12-22) — in the app header, every phase.
+export const FACILITATOR_MENU = 'Facilitator';
+export const ABORT_ROUND = 'Abort round';
+export const ABORT_ROUND_HINT = 'Stop the bomb now. The round counts as failed and can be retried.';
+export const END_GAME_NOW = 'End game now';
+export const END_GAME_NOW_HINT = 'Finish here and show the final scoreboard for the rounds played.';
+export const CLOSE_SESSION = 'Close session';
+export const CLOSE_SESSION_HINT = 'Send everyone to the start page. This join link stops working.';
 
 // Sequential round orchestration (Story 8.11, Model B) — one team plays per round
 // while the other rests/spectates. The between-rounds scoreboard surfaces who is

@@ -54,6 +54,14 @@ describe('bindServerEvents — round resolution (Story 8.5)', () => {
     expect(useGameStore.getState().resolution).toEqual({ outcome: 'defused', elapsedMs: 142_000 });
   });
 
+  it('BOMB_EXPLODED flagged aborted → "aborted" (ROUND ABORTED), whatever the strike count', () => {
+    const { socket, emit } = fakeSocket();
+    bindServerEvents(socket);
+    useGameStore.setState({ bomb: { strikes: 3 } as never });
+    emit('BOMB_EXPLODED', { teamId: 'A', elapsedMs: 12_000, aborted: true } satisfies RoundEndPayload);
+    expect(useGameStore.getState().resolution).toEqual({ outcome: 'aborted', elapsedMs: 12_000 });
+  });
+
   it('BOMB_EXPLODED with 3 strikes in the snapshot → "exploded" (DETONATED label)', () => {
     const { socket, emit } = fakeSocket();
     bindServerEvents(socket);

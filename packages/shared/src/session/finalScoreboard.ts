@@ -28,15 +28,37 @@ export function totalModulesSolved(team: TeamState): number {
   return (team.roundModules ?? []).reduce((sum, m) => sum + (m?.solved ?? 0), 0);
 }
 
+/** Modules solved over a team's first `rounds` recorded rounds (unknown count 0). */
+function modulesSolvedOver(team: TeamState, rounds: number): number {
+  return (team.roundModules ?? []).slice(0, rounds).reduce((sum, m) => sum + (m?.solved ?? 0), 0);
+}
+
+/** Scored time over a team's first `rounds` recorded rounds. */
+function timeOver(team: TeamState, rounds: number): number {
+  return team.roundTimesMs.slice(0, rounds).reduce((sum, t) => sum + t, 0);
+}
+
 /**
  * The standings order, shared by the between-rounds preview (server payload +
  * client badge) and the final scoreboard so they can never disagree. Negative
- * when `a` ranks above `b`: lower cumulative time first; on equal time, more
- * modules solved first. 0 means a genuine tie.
+ * when `a` ranks above `b`: lower time first; on equal time, more modules
+ * solved first. 0 means a genuine tie.
+ *
+ * MATCHED ROUNDS: a team's k-th turn plays the same layout pair as the other
+ * team's k-th turn, so when the round counts differ (mid-relay, or a game the
+ * Facilitator ended early) only the rounds BOTH teams played are compared —
+ * otherwise the team that has played less would look ahead. With equal counts
+ * (every completed relay) this is the plain cumulative comparison.
  */
 export function compareStanding(a: TeamState, b: TeamState): number {
-  if (a.cumulativeTimeMs !== b.cumulativeTimeMs) return a.cumulativeTimeMs - b.cumulativeTimeMs;
-  return totalModulesSolved(b) - totalModulesSolved(a);
+  if (a.roundTimesMs.length === b.roundTimesMs.length) {
+    if (a.cumulativeTimeMs !== b.cumulativeTimeMs) return a.cumulativeTimeMs - b.cumulativeTimeMs;
+    return totalModulesSolved(b) - totalModulesSolved(a);
+  }
+  const n = Math.min(a.roundTimesMs.length, b.roundTimesMs.length);
+  const timeDiff = timeOver(a, n) - timeOver(b, n);
+  if (timeDiff !== 0) return timeDiff;
+  return modulesSolvedOver(b, n) - modulesSolvedOver(a, n);
 }
 
 /**
@@ -70,6 +92,9 @@ export interface FinalScoreboard {
   winnerTeamId?: TeamId;
   /** True only when ≥2 teams played and the lowest cumulative is shared (a genuine draw). */
   isDraw: boolean;
+  /** Set when the teams played different numbers of rounds (a game ended early):
+   * the ranking compared only this many rounds — the ones both teams played. */
+  matchedRounds?: number;
 }
 
 /** A team counts toward scoring once it has recorded at least one round. */
@@ -108,8 +133,11 @@ export function buildFinalScoreboard(session: SessionState): FinalScoreboard {
   if (teams.length < 2) {
     return { teams, winnerTeamId: undefined, isDraw: false };
   }
+  const counts = played.map((t) => t.roundTimesMs.length);
+  const matched =
+    Math.min(...counts) !== Math.max(...counts) ? { matchedRounds: Math.min(...counts) } : {};
   const winnerTeamId = standingsLeader(played);
   return winnerTeamId !== undefined
-    ? { teams, winnerTeamId, isDraw: false }
-    : { teams, winnerTeamId: undefined, isDraw: true };
+    ? { teams, winnerTeamId, isDraw: false, ...matched }
+    : { teams, winnerTeamId: undefined, isDraw: true, ...matched };
 }

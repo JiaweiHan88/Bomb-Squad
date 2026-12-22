@@ -48,6 +48,11 @@ export function bindServerEvents(socket: AppClientSocket): () => void {
   // handler broadcasts the strike-3 bomb state, a 3rd-strike loss may fall back to
   // the TIME EXPIRED label. Acceptable for V1.
   const onBombExploded = (payload: RoundEndPayload) => {
+    // A Facilitator abort: no detonation sound, its own banner label.
+    if (payload.aborted === true) {
+      setResolution({ outcome: 'aborted', elapsedMs: payload.elapsedMs });
+      return;
+    }
     const strikes = useGameStore.getState().bomb?.strikes ?? 0;
     const outcome = strikes >= 3 ? 'exploded' : 'time-expired';
     playExploded();

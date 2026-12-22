@@ -13,6 +13,7 @@ export type {
   SessionState,
 } from './session.js';
 export type { RoundState, RoundOutcome } from './round.js';
+export { isFailedOutcome } from './round.js';
 export type {
   ManualTable,
   Cell,

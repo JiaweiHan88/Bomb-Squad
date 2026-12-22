@@ -6,6 +6,7 @@ import { bombKey, roundKey, sessionKey, timerKey } from '../../state/keys.js';
 import { createSessionState } from '../../session/createSession.js';
 import { rebaseForStrike, startSegment } from '../../timer/timerCore.js';
 import { onBombDefused, onThirdStrike, resolveRound, type ResolveRoundDeps } from '../resolveRound.js';
+import { abortRound } from '../abortRound.js';
 
 interface Emitted {
   room: string;
@@ -194,6 +195,52 @@ describe('resolveRound — failures (AC-2)', () => {
     const team = (await loadSession(h))!.teams.A!;
     expect(Number.isInteger(team.roundTimesMs[0])).toBe(true);
     expect(Number.isInteger(team.cumulativeTimeMs)).toBe(true);
+  });
+});
+
+describe('resolveRound — facilitator abort (playtest 2026-12-22)', () => {
+  it('aborted: full-timer penalty, BOMB_EXPLODED flagged aborted, listed as a failed (retryable) team', async () => {
+    const h = await makeHarness({ timer: startSegment(TIMER_MS, 0) });
+    await resolveRound(h.deps, SID, 'A', 'aborted', 20_000);
+
+    const team = (await loadSession(h))!.teams.A!;
+    expect(team.roundTimesMs).toEqual([TIMER_MS]);
+    expect(team.roundOutcomes).toEqual(['aborted']);
+    expect((await loadRound(h))!.outcomes.A).toBe('aborted');
+    expect(h.emitted[0]).toMatchObject({
+      event: 'BOMB_EXPLODED',
+      payload: { teamId: 'A', elapsedMs: 20_000, aborted: true },
+    });
+    const scoreboard = h.emitted.find((e) => e.event === 'SCOREBOARD')!;
+    expect(scoreboard.payload).toMatchObject({ failedTeams: ['A'] });
+  });
+
+  it('abortRound resolves every live team, lifts a facilitator pause, and no-ops with nothing live', async () => {
+    const h = await makeHarness({ timer: startSegment(TIMER_MS, 0) });
+    const paused = { ...(await loadSession(h))!, pausedAt: 5_000, pauseKind: 'facilitator' as const };
+    await h.store.setJSON(sessionKey(SID), paused);
+
+    expect(await abortRound(h.deps, SID, 10_000)).toEqual(['A']);
+    const after = (await loadSession(h))!;
+    expect(after).toMatchObject({ status: 'between-rounds', pausedAt: null, pauseKind: null });
+    expect(await h.store.getJSON(timerKey(SID, 'A'))).toBeNull();
+
+    // Already between rounds → nothing to stop, nothing written.
+    expect(await abortRound(h.deps, SID, 11_000)).toEqual([]);
+  });
+
+  it('abortRound keeps a disconnect pause (the dropped players still need to return)', async () => {
+    const h = await makeHarness({ timer: startSegment(TIMER_MS, 0) });
+    const paused = {
+      ...(await loadSession(h))!,
+      pausedAt: 5_000,
+      pauseKind: 'disconnect' as const,
+      disconnectedPlayerIds: ['p1'],
+    };
+    await h.store.setJSON(sessionKey(SID), paused);
+
+    await abortRound(h.deps, SID, 10_000);
+    expect((await loadSession(h))!).toMatchObject({ status: 'between-rounds', pauseKind: 'disconnect' });
   });
 });
 

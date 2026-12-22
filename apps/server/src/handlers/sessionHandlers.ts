@@ -14,7 +14,7 @@ import type {
   ScoreboardPayload,
   ExpertManualPositionPayload,
 } from '@bomb-squad/shared';
-import { buildFinalScoreboard, gameScopeId } from '@bomb-squad/shared';
+import { buildFinalScoreboard, gameScopeId, isFailedOutcome } from '@bomb-squad/shared';
 import {
   CHAPTER_IDS,
   allocateExpertChapters,
@@ -24,7 +24,16 @@ import {
 } from '@bomb-squad/shared';
 import type { RedisStore } from '../state/redis.js';
 import type { PostgresArchive } from '../persistence/index.js';
-import { sessionKey, joinCodeKey, roundKey, timerKey, bombKey, manualPositionKey, lifelinesKey } from '../state/keys.js';
+import {
+  sessionKey,
+  joinCodeKey,
+  roundKey,
+  timerKey,
+  bombKey,
+  manualPositionKey,
+  lifelinesKey,
+  rolesKey,
+} from '../state/keys.js';
 import { startSegment } from '../timer/timerCore.js';
 import type { TimerScheduler } from '../timer/timerScheduler.js';
 import { generateJoinCode } from '../session/joinCode.js';
@@ -45,6 +54,7 @@ import { cancelPreparation } from '../session/cancelPreparation.js';
 import { startRound, hasPopulatedTeam } from '../session/startRound.js';
 import { retryRound } from '../session/retryRound.js';
 import { endSession } from '../session/endSession.js';
+import { abortRound } from '../round/abortRound.js';
 import { restartSession } from '../session/restartSession.js';
 import type { SessionArchiveRecord } from '../persistence/index.js';
 import { buildScoreboard } from '../round/buildScoreboard.js';
@@ -793,6 +803,16 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
     pendingRemovals.set(key, timer);
   };
 
+  // The round-resolution deps the Facilitator's abort / early end drive — the same
+  // slice MODULE_INTERACT hands resolveRound.
+  const resolveDeps = () => ({
+    redis: deps.redis,
+    io,
+    log: deps.log,
+    timer: deps.timer,
+    ...(deps.loungeBridge ? { loungeBridge: deps.loungeBridge } : {}),
+  });
+
   // Identity resolution middleware (Story 2.7): resolve a presented reattach
   // token into socket.data.playerId BEFORE any handler or the connection event
   // runs. Optional identity, NEVER access control — a bad/absent/expired token
@@ -1323,7 +1343,9 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
     // successful write do we mutate Redis + broadcast (persist-then-emit). A failed
     // archive leaves the session in 'between-rounds' so the Facilitator can retry,
     // never a half-ended session with no record. No ack: success is SESSION_STATE.
-    socket.on('SESSION_END', async () => {
+    socket.on('SESSION_END', async (payload) => {
+      // Untrusted payload: only a literal `early: true` opts into an early end.
+      const early = (payload as { early?: unknown } | null | undefined)?.early === true;
       const sessionId = socket.data.sessionId;
       if (sessionId === undefined) {
         socket.emit('ERROR', { code: 'NOT_IN_SESSION', message: "You're not in a session.", recoverable: true });
@@ -1331,7 +1353,7 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
       }
 
       try {
-        const state = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
+        let state = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
         if (state === null) {
           socket.emit('ERROR', { code: 'NOT_IN_SESSION', message: "You're not in a session.", recoverable: true });
           return;
@@ -1350,9 +1372,32 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
         // Already ended → idempotent no-op (NEVER a second archive write).
         if (state.status === 'ended') return;
 
-        // Gate: only a COMPLETED relay between rounds may end. Mirrors the pure
-        // endSession guard; refuse anything else without touching Postgres.
-        if (state.status !== 'between-rounds' || !isRelayComplete(state)) {
+        // EARLY END ("End game now"): stop a live round first — it resolves as
+        // 'aborted' through the normal ceremony and lands in between-rounds — then
+        // re-read. From preparation, cancel back to between-rounds (a round-1 prep
+        // returns to the lobby: nothing was played, so there is nothing to end).
+        if (early && state.status === 'active') {
+          await abortRound(resolveDeps(), sessionId, deps.timer.now());
+          const reread = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
+          if (reread === null) return;
+          state = reread;
+        } else if (early && state.status === 'preparation') {
+          state = cancelPreparation(state);
+        }
+
+        if (early && state.status !== 'between-rounds') {
+          socket.emit('ERROR', {
+            code: 'NOTHING_PLAYED',
+            message: 'No round has been played yet — close the session instead.',
+            recoverable: true,
+          });
+          return;
+        }
+
+        // Gate: only a COMPLETED relay between rounds may end (unless early).
+        // Mirrors the pure endSession guard; refuse anything else without
+        // touching Postgres.
+        if (state.status !== 'between-rounds' || (!early && !isRelayComplete(state))) {
           socket.emit('ERROR', {
             code: 'RELAY_NOT_COMPLETE',
             message: 'The relay is not finished — every player must defuse first.',
@@ -1400,7 +1445,7 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
           return;
         }
 
-        const next = endSession(state);
+        const next = endSession(state, { early });
         if (next === state) return; // defensive — the gate above already proved eligibility
 
         // Persist then emit (Redis is now the only post-archive write).
@@ -2033,7 +2078,7 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
         // authoritative per-team outcome (Story 8.8 `outcomes`).
         const round = await deps.redis.getJSON<RoundState>(roundKey(sessionId, state.roundNumber));
         const outcome = round?.outcomes[parsed.teamId];
-        if (outcome !== 'exploded' && outcome !== 'time-expired') {
+        if (!isFailedOutcome(outcome)) {
           socket.emit('ERROR', {
             code: 'ROUND_NOT_FAILED',
             message: "That round wasn't failed — there's nothing to retry.",
@@ -2172,6 +2217,103 @@ export function registerSessionHandlers(io: SessionIOServer, deps: SessionHandle
       } catch (err) {
         deps.log.error({ err, socketId: socket.id }, 'FACILITATOR_RESUME failed');
         socket.emit('ERROR', { code: 'RESUME_FAILED', message: 'Could not resume. Try again.', recoverable: true });
+      }
+    });
+
+    // Facilitator stops the live round (playtest 2026-12-22). Every still-playing
+    // team resolves as 'aborted' through the ordinary ceremony (full-timer penalty,
+    // retryable), which also broadcasts the between-rounds state + SCOREBOARD.
+    // Allowed paused or not. No ack: success is that broadcast.
+    socket.on('ROUND_ABORT', async () => {
+      const sessionId = socket.data.sessionId;
+      if (sessionId === undefined) {
+        socket.emit('ERROR', { code: 'NOT_IN_SESSION', message: "You're not in a session.", recoverable: true });
+        return;
+      }
+      try {
+        const state = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
+        if (state === null) {
+          socket.emit('ERROR', { code: 'NOT_IN_SESSION', message: "You're not in a session.", recoverable: true });
+          return;
+        }
+        if (!isSessionFacilitator(state, socket.data.playerId)) {
+          socket.emit('ERROR', { code: 'NOT_FACILITATOR', message: 'Only the facilitator aborts a round.', recoverable: true });
+          return;
+        }
+        if (state.status !== 'active') {
+          socket.emit('ERROR', { code: 'NO_LIVE_ROUND', message: 'There is no round in progress.', recoverable: true });
+          return;
+        }
+        const aborted = await abortRound(resolveDeps(), sessionId, deps.timer.now());
+        deps.log.info({ sessionId, roundNumber: state.roundNumber, aborted }, 'round aborted by facilitator');
+      } catch (err) {
+        deps.log.error({ err, socketId: socket.id }, 'ROUND_ABORT failed');
+        socket.emit('ERROR', { code: 'ROUND_ABORT_FAILED', message: 'Could not abort the round. Try again.', recoverable: true });
+      }
+    });
+
+    // Facilitator closes the session for everyone (playtest 2026-12-22), in any
+    // phase. Runs inside the per-session ceremony chain so it cannot interleave
+    // with a round resolution; anything queued behind it finds no state and
+    // no-ops. Deletes every key the session owns (join code included, so the old
+    // link stops working) and drops every member to the landing page via the
+    // same SESSION_REMOVED notice a kick uses. An unfinished game is not archived.
+    socket.on('SESSION_CLOSE', async () => {
+      const sessionId = socket.data.sessionId;
+      if (sessionId === undefined) {
+        socket.emit('ERROR', { code: 'NOT_IN_SESSION', message: "You're not in a session.", recoverable: true });
+        return;
+      }
+      try {
+        const state = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
+        if (state === null) {
+          socket.emit('ERROR', { code: 'NOT_IN_SESSION', message: "You're not in a session.", recoverable: true });
+          return;
+        }
+        if (!isSessionFacilitator(state, socket.data.playerId)) {
+          socket.emit('ERROR', { code: 'NOT_FACILITATOR', message: 'Only the facilitator closes the session.', recoverable: true });
+          return;
+        }
+
+        await afterSessionCeremony(sessionId, async () => {
+          const current = await deps.redis.getJSON<SessionState>(sessionKey(sessionId));
+          if (current === null) return; // a concurrent close already ran
+          const teamIds: TeamId[] = ['A', 'B'];
+          for (const teamId of teamIds) {
+            deps.timer.cancel(sessionId, teamId);
+            await deps.redis.del(timerKey(sessionId, teamId));
+            await deps.redis.del(bombKey(sessionId, teamId));
+          }
+          for (let n = 0; n <= current.roundNumber; n += 1) await deps.redis.del(roundKey(sessionId, n));
+          for (const playerId of Object.keys(current.players)) {
+            cancelPendingRemoval(sessionId, playerId);
+            await deleteReattachRecord(deps.redis, sessionId, playerId);
+          }
+          await deps.redis.del(rolesKey(sessionId));
+          await deps.redis.del(lifelinesKey(sessionId));
+          await deps.redis.del(manualPositionKey(sessionId));
+          await deps.redis.del(joinCodeKey(current.joinCode));
+          // The session key goes last: while it exists the session is still whole.
+          await deps.redis.del(sessionKey(sessionId));
+        });
+
+        // Drop every member (the Facilitator included) to the landing page. Clear
+        // socket.data so a later disconnect schedules nothing for a dead session.
+        const rooms = [sessionRoom(sessionId), teamRoom(sessionId, 'A'), teamRoom(sessionId, 'B'), loungeRoom(sessionId)];
+        for (const member of io.sockets.sockets.values()) {
+          if (member.data.sessionId !== sessionId) continue;
+          member.emit('SESSION_REMOVED', {
+            message: member.id === socket.id ? 'You closed the session.' : 'The facilitator closed the session.',
+          });
+          for (const room of rooms) void member.leave(room);
+          member.data.sessionId = undefined;
+          member.data.playerId = undefined;
+        }
+        void deps.loungeBridge?.unbridgeAll(sessionId).catch(() => undefined);
+        deps.log.info({ sessionId, status: state.status }, 'session closed by facilitator');
+      } catch (err) {
+        deps.log.error({ err, socketId: socket.id }, 'SESSION_CLOSE failed');
+        socket.emit('ERROR', { code: 'SESSION_CLOSE_FAILED', message: 'Could not close the session. Try again.', recoverable: true });
       }
     });
 

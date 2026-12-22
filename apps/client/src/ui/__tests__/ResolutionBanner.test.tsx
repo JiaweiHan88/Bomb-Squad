@@ -27,6 +27,7 @@ describe('ResolutionBanner', () => {
     ['defused', 'DEFUSED.'],
     ['exploded', 'DETONATED.'],
     ['time-expired', 'TIME EXPIRED.'],
+    ['aborted', 'ROUND ABORTED.'],
   ] as const)('shows the %s verdict', (outcome, label) => {
     seedResolution(outcome);
     render(<ResolutionBanner />);

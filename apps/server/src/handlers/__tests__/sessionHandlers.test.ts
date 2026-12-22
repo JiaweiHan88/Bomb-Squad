@@ -3874,6 +3874,264 @@ describe('SESSION_RESTART handler (new game in the same lobby)', () => {
   });
 });
 
+describe('Facilitator controls: ROUND_ABORT, early SESSION_END, SESSION_CLOSE', () => {
+  let server: TestSocketServer;
+  let store: MemoryRedisStore;
+  let archive: SpyArchive;
+  let scheduler: TestScheduler;
+  let facilitator: TestClientSocket;
+  let maya: TestClientSocket;
+  let sessionId: string;
+  let joinCode: string;
+  let facId: string;
+  let mayaId: string;
+
+  const TIMER_MS = 300_000;
+  const load = (): SessionState => JSON.parse(store.data.get(sessionKey(sessionId))!) as SessionState;
+
+  /** Facilitator + Maya on Team A, then a real round started (Maya defuses). */
+  async function startLiveRound(): Promise<void> {
+    await readyAll(store, sessionId);
+    let stateP = nextEvent<SessionState>(facilitator, 'SESSION_STATE');
+    facilitator.emit('PREPARATION_OPEN');
+    expect((await stateP).status).toBe('preparation');
+    stateP = nextEvent<SessionState>(facilitator, 'SESSION_STATE');
+    facilitator.emit('ROUND_START');
+    expect((await stateP).status).toBe('active');
+  }
+
+  /** Resolves once a SESSION_STATE with the given status reaches `socket`. */
+  function stateWithStatus(socket: TestClientSocket, status: SessionState['status']): Promise<SessionState> {
+    return new Promise((resolve) => {
+      const onState = (s: SessionState) => {
+        if (s.status !== status) return;
+        socket.off('SESSION_STATE', onState as never);
+        resolve(s);
+      };
+      socket.on('SESSION_STATE', onState as never);
+    });
+  }
+
+  beforeEach(async () => {
+    store = createMemoryRedisStore();
+    archive = createSpyArchive();
+    server = await startTestSocketServer((io) => {
+      scheduler = createTestScheduler({ redis: store, io, log: noopLog });
+      registerSessionHandlers(io, { redis: store, log: noopLog, timer: scheduler, archive });
+    });
+    facilitator = await server.connectClient();
+    maya = await server.connectClient();
+
+    const ack = await createSession(facilitator, { config: { timerMs: TIMER_MS } });
+    sessionId = ack.sessionId;
+    joinCode = ack.joinCode;
+    const joined = nextEvent<SessionState>(maya, 'SESSION_STATE');
+    maya.emit('SESSION_JOIN', { joinCode, displayName: 'Maya', role: 'defuser' });
+    const roster = await joined;
+    facId = roster.facilitatorPlayerId!;
+    mayaId = Object.keys(roster.players).find((id) => id !== facId)!;
+    for (const playerId of [mayaId, facId]) {
+      const assigned = nextEvent<SessionState>(maya, 'SESSION_STATE');
+      facilitator.emit('TEAM_ASSIGN', { playerId, teamId: 'A', role: 'defuser' });
+      await assigned;
+    }
+  });
+
+  afterEach(async () => {
+    await server.close();
+  });
+
+  describe('ROUND_ABORT', () => {
+    it('resolves the live team as aborted: full-timer penalty, between-rounds, timer gone', async () => {
+      await startLiveRound();
+      const explodedP = new Promise<{ teamId: TeamId; aborted?: boolean }>((resolve) =>
+        maya.once('BOMB_EXPLODED', ((p: { teamId: TeamId; aborted?: boolean }) => resolve(p)) as never),
+      );
+      const betweenP = stateWithStatus(maya, 'between-rounds');
+      facilitator.emit('ROUND_ABORT');
+
+      expect(await explodedP).toMatchObject({ teamId: 'A', aborted: true });
+      const between = await betweenP;
+      expect(between.teams.A).toMatchObject({
+        roundOutcomes: ['aborted'],
+        roundTimesMs: [TIMER_MS],
+        cumulativeTimeMs: TIMER_MS,
+      });
+      expect(store.data.has(timerKey(sessionId, 'A'))).toBe(false);
+      const round = JSON.parse(store.data.get(roundKey(sessionId, 1))!) as RoundState;
+      expect(round.outcomes.A).toBe('aborted');
+    });
+
+    it('lifts a facilitator pause so the scoreboard is not left frozen', async () => {
+      await startLiveRound();
+      let stateP = nextEvent<SessionState>(facilitator, 'SESSION_STATE');
+      facilitator.emit('FACILITATOR_PAUSE');
+      expect((await stateP).pausedAt).not.toBeNull();
+
+      const betweenP = stateWithStatus(facilitator, 'between-rounds');
+      facilitator.emit('ROUND_ABORT');
+      const between = await betweenP;
+      expect(between.pausedAt).toBeNull();
+      expect(between.pauseKind).toBeNull();
+      stateP = Promise.resolve(load());
+      expect((await stateP).pausedAt).toBeNull();
+    });
+
+    it('an aborted round can be retried like a failed one', async () => {
+      await startLiveRound();
+      const betweenP = stateWithStatus(facilitator, 'between-rounds');
+      facilitator.emit('ROUND_ABORT');
+      await betweenP;
+
+      const prepP = nextEvent<SessionState>(facilitator, 'SESSION_STATE');
+      facilitator.emit('ROUND_RETRY', { teamId: 'A' });
+      const prep = await prepP;
+      expect(prep).toMatchObject({ status: 'preparation', retryingTeamId: 'A' });
+    });
+
+    it('is refused NOT_FACILITATOR for a player and NO_LIVE_ROUND outside a round', async () => {
+      const lobbyErr = nextEvent<ErrorPayload>(facilitator, 'ERROR');
+      facilitator.emit('ROUND_ABORT');
+      expect((await lobbyErr).code).toBe('NO_LIVE_ROUND');
+
+      await startLiveRound();
+      const playerErr = nextEvent<ErrorPayload>(maya, 'ERROR');
+      maya.emit('ROUND_ABORT');
+      expect((await playerErr).code).toBe('NOT_FACILITATOR');
+      expect(load().status).toBe('active');
+    });
+  });
+
+  describe('SESSION_END { early: true }', () => {
+    it('mid-round: aborts the live round, then ends + archives with endedEarly', async () => {
+      await startLiveRound();
+      const endedP = stateWithStatus(maya, 'ended');
+      facilitator.emit('SESSION_END', { early: true });
+      const ended = await endedP;
+
+      expect(ended.endedEarly).toBe(true);
+      expect(ended.teams.A!.roundOutcomes).toEqual(['aborted']);
+      expect(archive.archived).toHaveLength(1);
+      expect(archive.archived[0]!.teams[0]!.rounds).toEqual([
+        { roundIndex: 0, elapsedMs: TIMER_MS, outcome: 'aborted' },
+      ]);
+      expect(store.data.has(timerKey(sessionId, 'A'))).toBe(false);
+    });
+
+    it('between rounds on an unfinished relay: ends without the relay-complete gate', async () => {
+      await startLiveRound();
+      const betweenP = stateWithStatus(facilitator, 'between-rounds');
+      facilitator.emit('ROUND_ABORT');
+      await betweenP;
+
+      // Plain SESSION_END still refuses (Team A owes Facilitator's natural round).
+      const errP = nextEvent<ErrorPayload>(facilitator, 'ERROR');
+      facilitator.emit('SESSION_END');
+      expect((await errP).code).toBe('RELAY_NOT_COMPLETE');
+
+      const endedP = stateWithStatus(facilitator, 'ended');
+      facilitator.emit('SESSION_END', { early: true });
+      expect((await endedP).endedEarly).toBe(true);
+    });
+
+    it('from a round-2 preparation: cancels it and ends on the rounds played', async () => {
+      await startLiveRound();
+      const betweenP = stateWithStatus(facilitator, 'between-rounds');
+      facilitator.emit('ROUND_ABORT');
+      await betweenP;
+      await readyAll(store, sessionId);
+      const prepP = stateWithStatus(facilitator, 'preparation');
+      facilitator.emit('PREPARATION_OPEN');
+      expect((await prepP).roundNumber).toBe(2);
+
+      const endedP = stateWithStatus(facilitator, 'ended');
+      facilitator.emit('SESSION_END', { early: true });
+      const ended = await endedP;
+      expect(ended.roundNumber).toBe(1);
+      expect(archive.archived[0]!.roundCount).toBe(1);
+    });
+
+    it('in the lobby (nothing played) is refused NOTHING_PLAYED and writes nothing', async () => {
+      const errP = nextEvent<ErrorPayload>(facilitator, 'ERROR');
+      facilitator.emit('SESSION_END', { early: true });
+      expect((await errP).code).toBe('NOTHING_PLAYED');
+      expect(archive.archived).toHaveLength(0);
+      expect(load().status).toBe('lobby');
+    });
+
+    it('a restart after an early end clears endedEarly', async () => {
+      await startLiveRound();
+      const endedP = stateWithStatus(facilitator, 'ended');
+      facilitator.emit('SESSION_END', { early: true });
+      await endedP;
+      const lobbyP = stateWithStatus(facilitator, 'lobby');
+      facilitator.emit('SESSION_RESTART');
+      expect((await lobbyP).endedEarly).toBeUndefined();
+    });
+  });
+
+  describe('SESSION_CLOSE', () => {
+    const sessionKeys = () =>
+      [...store.data.keys()].filter((k) => k.includes(sessionId) || k === joinCodeKey(joinCode));
+
+    it('drops every member to the landing page and deletes all session state', async () => {
+      expect(sessionKeys().length).toBeGreaterThan(0);
+      const mayaRemoved = new Promise<SessionRemovedPayload>((resolve) =>
+        maya.once('SESSION_REMOVED', ((p: SessionRemovedPayload) => resolve(p)) as never),
+      );
+      const facRemoved = new Promise<SessionRemovedPayload>((resolve) =>
+        facilitator.once('SESSION_REMOVED', ((p: SessionRemovedPayload) => resolve(p)) as never),
+      );
+      facilitator.emit('SESSION_CLOSE');
+
+      expect((await mayaRemoved).message).toBe('The facilitator closed the session.');
+      expect((await facRemoved).message).toBe('You closed the session.');
+      expect(sessionKeys()).toEqual([]);
+      expect(archive.archived).toHaveLength(0);
+    });
+
+    it('mid-round: cancels the live timer and removes the bomb, round and timer keys', async () => {
+      await startLiveRound();
+      expect(store.data.has(timerKey(sessionId, 'A'))).toBe(true);
+      const removed = new Promise<void>((resolve) => maya.once('SESSION_REMOVED', (() => resolve()) as never));
+      facilitator.emit('SESSION_CLOSE');
+      await removed;
+
+      expect(sessionKeys()).toEqual([]);
+      expect(store.data.has(bombKey(sessionId, 'A'))).toBe(false);
+      expect(server.io.sockets.adapter.rooms.get(teamRoom(sessionId, 'A'))).toBeUndefined();
+    });
+
+    it('the old join code no longer works', async () => {
+      const removed = new Promise<void>((resolve) => facilitator.once('SESSION_REMOVED', (() => resolve()) as never));
+      facilitator.emit('SESSION_CLOSE');
+      await removed;
+
+      const late = await server.connectClient();
+      const errP = nextEvent<ErrorPayload>(late, 'ERROR');
+      late.emit('SESSION_JOIN', { joinCode, displayName: 'Late', role: 'expert' });
+      expect((await errP).code).toBe('SESSION_NOT_FOUND');
+    });
+
+    it('is refused NOT_FACILITATOR for a player and deletes nothing', async () => {
+      const before = sessionKeys();
+      const errP = nextEvent<ErrorPayload>(maya, 'ERROR');
+      maya.emit('SESSION_CLOSE');
+      expect((await errP).code).toBe('NOT_FACILITATOR');
+      expect(sessionKeys()).toEqual(before);
+    });
+
+    it('a later disconnect of a former member schedules nothing for the dead session', async () => {
+      const removed = new Promise<void>((resolve) => maya.once('SESSION_REMOVED', (() => resolve()) as never));
+      facilitator.emit('SESSION_CLOSE');
+      await removed;
+      maya.disconnect();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(sessionKeys()).toEqual([]);
+    });
+  });
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 9.1 — Asymmetric Expert Roles: ROUND_START chapter allocation + delivery.
 // ─────────────────────────────────────────────────────────────────────────────

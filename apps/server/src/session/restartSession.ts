@@ -43,7 +43,13 @@ export function restartSession(state: SessionState): SessionState {
     players[playerId] = { ...player, role, isReady: false };
   }
 
-  const { activeTeamId: _active, retryingTeamId: _retrying, retryDefuserId: _retryDefuser, ...rest } = state;
+  const {
+    activeTeamId: _active,
+    retryingTeamId: _retrying,
+    retryDefuserId: _retryDefuser,
+    endedEarly: _endedEarly,
+    ...rest
+  } = state;
   return {
     ...rest,
     status: 'lobby',

@@ -134,4 +134,38 @@ describe('buildFinalScoreboard (Story 8.10, FR45)', () => {
     expect(fb.winnerTeamId).toBeUndefined();
     expect(fb.isDraw).toBe(false);
   });
+
+  describe('unequal round counts (a game ended early)', () => {
+    it('ranks on the rounds both teams played, not the raw totals', () => {
+      // A played 2 rounds (slow 2nd), B only 1. Raw totals would favour B
+      // (60k < 140k); on round 1 alone A was faster.
+      const fb = buildFinalScoreboard(
+        session(
+          team('A', [{ t: 40_000, o: 'defused' }, { t: 100_000, o: 'defused' }]),
+          team('B', [{ t: 60_000, o: 'defused' }]),
+        ),
+      );
+      expect(fb.winnerTeamId).toBe('A');
+      expect(fb.matchedRounds).toBe(1);
+      expect(fb.teams.map((t) => t.teamId)).toEqual(['A', 'B']);
+    });
+
+    it('a matched-round tie is a draw', () => {
+      const fb = buildFinalScoreboard(
+        session(
+          team('A', [{ t: 300_000, o: 'aborted' }, { t: 10_000, o: 'defused' }]),
+          team('B', [{ t: 300_000, o: 'exploded' }]),
+        ),
+      );
+      expect(fb.isDraw).toBe(true);
+      expect(fb.matchedRounds).toBe(1);
+    });
+
+    it('equal counts leave matchedRounds unset', () => {
+      const fb = buildFinalScoreboard(
+        session(team('A', [{ t: 1, o: 'defused' }]), team('B', [{ t: 2, o: 'defused' }])),
+      );
+      expect(fb.matchedRounds).toBeUndefined();
+    });
+  });
 });

@@ -23,6 +23,7 @@ import DevManualHarness from './manual/DevManualHarness.js';
 import DevSoundHarness from './audio/DevSoundHarness.js';
 import { installUiSounds } from './audio/installUiSounds.js';
 import SoundControl from './ui/SoundControl.js';
+import FacilitatorMenu from './ui/FacilitatorMenu.js';
 import { registerE2eStateHook } from './scenes/E2eSceneHook.js';
 
 // e2e state hook (TD-6) — dev builds only; registration, not logic. Canvas-
@@ -124,7 +125,10 @@ export default function App() {
           header={
             <div className="flex items-center justify-between">
               <h1 className="font-display text-lg font-semibold">Bomb Squad</h1>
-              <SoundControl />
+              <div className="flex items-center gap-4">
+                <FacilitatorMenu />
+                <SoundControl />
+              </div>
             </div>
           }
         >

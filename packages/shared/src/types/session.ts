@@ -130,6 +130,12 @@ export interface SessionState {
    */
   gameNumber?: number;
   /**
+   * Set when the Facilitator ended the game before the relay finished (early
+   * SESSION_END). The final scoreboard then ranks teams on the rounds both
+   * played and says so. Absent on a normal end; cleared by `SESSION_RESTART`.
+   */
+  endedEarly?: boolean;
+  /**
    * Pause freeze (Story 8.7, FR13). ORTHOGONAL to `status` — a pause freezes ON
    * TOP of `active`/`between-rounds`, it is NOT a status value, so the session
    * remembers (and resumes into) the exact phase it paused from. `null` = running.

@@ -4,6 +4,7 @@ import {
   RESULT_DEFUSED,
   RESULT_DETONATED,
   RESULT_TIME_EXPIRED,
+  RESULT_ABORTED,
   BETWEEN_ROUNDS_PLACEHOLDER,
 } from './copy.js';
 
@@ -64,7 +65,9 @@ export default function ResolutionBanner() {
     ? RESULT_DEFUSED
     : resolution.outcome === 'exploded'
       ? RESULT_DETONATED
-      : RESULT_TIME_EXPIRED;
+      : resolution.outcome === 'aborted'
+        ? RESULT_ABORTED
+        : RESULT_TIME_EXPIRED;
 
   return (
     <div

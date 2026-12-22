@@ -28,4 +28,5 @@ export type {
   PlayerReadyPayload,
   SessionIdentityPayload,
   SessionRemovedPayload,
+  SessionEndPayload,
 } from './payloads.js';

@@ -13,6 +13,7 @@ import type {
   VoiceTokenErrorPayload,
   PlayerRemovePayload,
   PlayerReadyPayload,
+  SessionEndPayload,
 } from './payloads.js';
 
 /**
@@ -54,9 +55,20 @@ export interface ClientToServerEvents {
   ROUND_START: () => void;
   /** Facilitator-only. Ends a COMPLETED relay (Story 8.10): archives the session to
    * Postgres (single transaction) and transitions to `'ended'` with the final
-   * scoreboard. Only valid from `'between-rounds'` once `isRelayComplete`. No ack:
-   * success is the SESSION_STATE broadcast (status `'ended'`), failure a typed ERROR. */
-  SESSION_END: () => void;
+   * scoreboard. Only valid from `'between-rounds'` once `isRelayComplete` — unless
+   * `{ early: true }`, which also ends an unfinished relay from `'between-rounds'`,
+   * or from `'active'` after aborting the live round. No ack: success is the
+   * SESSION_STATE broadcast (status `'ended'`), failure a typed ERROR. */
+  SESSION_END: (payload?: SessionEndPayload) => void;
+  /** Facilitator-only. Stops the live round: every still-playing team resolves as
+   * `'aborted'` (full-timer penalty, retryable) and the session moves to
+   * `'between-rounds'`. Valid only while `'active'`, paused or not. No ack. */
+  ROUND_ABORT: () => void;
+  /** Facilitator-only. Closes the session for everyone in any phase: every member
+   * gets SESSION_REMOVED and drops to the landing page, and all of the session's
+   * server state (join code included) is deleted, so the old link stops working.
+   * An unfinished game is NOT archived. No ack. */
+  SESSION_CLOSE: () => void;
   /** Facilitator-only. Starts a NEW GAME in the same session: `'ended'` → `'lobby'`,
    * keeping the join code, roster, teams and round config while clearing scores.
    * Only valid from `'ended'`. No ack: success is the SESSION_STATE broadcast
