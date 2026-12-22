@@ -18,6 +18,7 @@ import {
 } from '../solve.js';
 import { complicatedWiresReducer } from '../reducer.js';
 import { getComplicatedWiresManualPages } from '../manual.js';
+import { insideCwVennEllipse } from '../venn.js';
 
 /** Serial ends in 4 → last digit EVEN; no Parallel port; 2 batteries. */
 const EVEN_CTX: BombContext = {
@@ -329,22 +330,81 @@ describe('isComplicatedWiresAction', () => {
 describe('getComplicatedWiresManualPages — renders the same constant the solver reads', () => {
   const pages = getComplicatedWiresManualPages();
   const sections = pages[0].sections;
-  const truthTable = sections.find((s) => s.table?.headers[0] === 'Red stripe');
+  const venn = sections.find((s) => s.venn !== undefined)?.venn;
 
-  it('is a single complicated-wires chapter with a legend and a 16-row truth table', () => {
+  it('is a single complicated-wires chapter with a legend and a 16-region Venn diagram', () => {
     expect(pages).toHaveLength(1);
     expect(pages[0].chapterId).toBe(COMPLICATED_WIRES_MODULE_ID);
     const legend = sections.find((s) => s.table?.headers[0] === 'Code');
     expect(legend!.table!.rows).toHaveLength(5); // C/D/S/P/B
-    expect(truthTable).toBeDefined();
-    expect(truthTable!.table!.rows).toHaveLength(16);
+    expect(venn).toBeDefined();
+    expect(venn!.sets.map((s) => s.label)).toEqual(['Red stripe', 'Blue stripe', 'Star', 'LED']);
+    expect(venn!.regions).toHaveLength(16);
+    // No truth table any more — the diagram replaces it.
+    expect(sections.some((s) => s.table?.headers[0] === 'Red stripe')).toBe(false);
   });
 
-  it('each truth-table row mirrors COMPLICATED_WIRES_TABLE exactly (manual ↔ solver share the constant)', () => {
-    const rows = truthTable!.table!.rows;
-    COMPLICATED_WIRES_TABLE.forEach((row, i) => {
-      const m = (b: boolean) => (b ? '✓' : '—');
-      expect(rows[i]).toEqual([m(row.redStripe), m(row.blueStripe), m(row.star), m(row.led), row.code]);
-    });
+  it('each Venn region carries the code of the p.13 diagram (independent EXPECTED list)', () => {
+    for (const [red, blue, star, led, code] of EXPECTED) {
+      const region = venn!.regions.find(
+        (r) => r.members.join() === [red, blue, star, led].join(),
+      );
+      expect(region?.text).toBe(code);
+    }
+    // 16 distinct membership patterns — every combination drawn exactly once.
+    expect(new Set(venn!.regions.map((r) => r.members.join())).size).toBe(16);
+  });
+
+  it('each letter sits inside exactly its own outlines, with room around it', () => {
+    const MARGIN = 14; // a 24-unit bold letter is ~16 wide: keep it clear of every line
+    for (const region of venn!.regions) {
+      venn!.sets.forEach((set, i) => {
+        const e = { cx: set.cx, cy: set.cy, rx: set.rx, ry: set.ry, rotation: set.rotation };
+        expect(insideCwVennEllipse(e, region.x, region.y)).toBe(region.members[i]);
+        // Distance to the outline, sampled finely along it.
+        const t = (set.rotation * Math.PI) / 180;
+        let nearest = Infinity;
+        for (let k = 0; k < 720; k++) {
+          const a = (k / 720) * 2 * Math.PI;
+          const u = set.rx * Math.cos(a);
+          const v = set.ry * Math.sin(a);
+          const x = set.cx + u * Math.cos(t) - v * Math.sin(t);
+          const y = set.cy + u * Math.sin(t) + v * Math.cos(t);
+          nearest = Math.min(nearest, Math.hypot(x - region.x, y - region.y));
+        }
+        expect(nearest).toBeGreaterThan(MARGIN);
+      });
+      expect(region.x).toBeGreaterThan(MARGIN);
+      expect(region.y).toBeGreaterThan(MARGIN);
+      expect(region.x).toBeLessThan(venn!.width - MARGIN);
+      expect(region.y).toBeLessThan(venn!.height - MARGIN);
+    }
+  });
+
+  it('names every set outside the frame, at the end of a leader from its outline', () => {
+    for (const set of venn!.sets) {
+      expect(set.labelX < 0 || set.labelX > venn!.width).toBe(true);
+      expect(set.labelAnchor).toBe(set.labelX < 0 ? 'end' : 'start');
+      // The leader starts ON the outline (a tip of the major axis).
+      const t = (set.rotation * Math.PI) / 180;
+      const u = (set.leaderX - set.cx) * Math.cos(t) + (set.leaderY - set.cy) * Math.sin(t);
+      const v = -(set.leaderX - set.cx) * Math.sin(t) + (set.leaderY - set.cy) * Math.cos(t);
+      expect(Math.abs((u / set.rx) ** 2 + (v / set.ry) ** 2 - 1)).toBeLessThan(0.01);
+    }
+    // Four distinct line styles: outlines never rely on colour alone.
+    expect(new Set(venn!.sets.map((s) => s.line)).size).toBe(4);
+  });
+
+  it('gives every region a plain-language reading for screen readers', () => {
+    expect(venn!.regions.find((r) => r.members.every((m) => !m))?.alt).toBe('No attributes: C');
+    expect(venn!.regions.find((r) => r.members.every((m) => m))?.alt).toBe(
+      'Red stripe + Blue stripe + Star + LED: D',
+    );
+  });
+
+  it('translates names and readings in zh but keeps the code letters', () => {
+    const zh = getComplicatedWiresManualPages('zh')[0]!.sections.find((s) => s.venn)!.venn!;
+    expect(zh.sets[0]!.label).toBe('红条纹');
+    expect(zh.regions.map((r) => r.text)).toEqual(venn!.regions.map((r) => r.text));
   });
 });

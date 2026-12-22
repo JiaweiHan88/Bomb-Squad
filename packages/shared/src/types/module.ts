@@ -91,6 +91,57 @@ export interface ManualSymbolGrid {
   strokeWidth: number;
 }
 
+/**
+ * One set of a manual Venn diagram (Complicated Wires): an ellipse outline on
+ * the diagram's coordinate space (y down) plus its printed name. Sets are told
+ * apart by line style AND name as well as colour, so the diagram never relies
+ * on colour alone.
+ */
+export interface ManualVennSet {
+  label: string;
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  /** Clockwise rotation in degrees about (cx, cy). */
+  rotation: number;
+  line: 'solid' | 'dashed' | 'dotted' | 'dash-dot';
+  /** Ink colour word — a key of the manual's colour-word inks (red, blue, black, yellow). */
+  color: 'red' | 'blue' | 'black' | 'yellow';
+  /** Where the name is printed (outside the frame) … */
+  labelX: number;
+  labelY: number;
+  labelAnchor: 'start' | 'end';
+  /** … and the point on the outline its leader line starts from. */
+  leaderX: number;
+  leaderY: number;
+}
+
+/** One region of a manual Venn diagram: the text printed in it and where. */
+export interface ManualVennRegion {
+  /** `members[i]` — is this region inside set i? */
+  members: readonly boolean[];
+  text: string;
+  x: number;
+  y: number;
+  /** Plain-language reading of the region for screen readers, e.g. "Red stripe + Star: C". */
+  alt: string;
+}
+
+/**
+ * A Venn diagram drawn by the shared PageRenderer (Complicated Wires). The
+ * frame `width` × `height` is the "none of the sets" area; set names sit in a
+ * margin outside it. Modules author data, never markup.
+ */
+export interface ManualVenn {
+  width: number;
+  height: number;
+  sets: readonly ManualVennSet[];
+  regions: readonly ManualVennRegion[];
+  /** Accessible name of the whole figure. */
+  description: string;
+}
+
 export interface ManualSection {
   heading?: string;
   /** Plain text content or a structured description for rendering. */
@@ -102,6 +153,8 @@ export interface ManualSection {
   mazes?: ManualMaze[];
   /** Additive: a table of drawn symbols (the Keypads reference columns). */
   symbolGrid?: ManualSymbolGrid;
+  /** Additive: a Venn diagram (the Complicated Wires attribute diagram). */
+  venn?: ManualVenn;
 }
 
 /** Structured manual content. NOT raw HTML or untyped JSX. */

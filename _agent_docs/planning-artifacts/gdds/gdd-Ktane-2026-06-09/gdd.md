@@ -382,7 +382,7 @@ Each wire is evaluated independently. Each wire may have any combination of: red
 | ✓ | ✓ | ✓ | — | P |
 | ✓ | ✓ | ✓ | ✓ | D |
 
-> Implementation note: the manual presents this as a Venn diagram. The table above is a full truth table expansion. Authoritative source: manual p.13.
+> Implementation note: the table above is the full truth-table expansion and stays the design reference (authoritative source: classic manual p.13). The in-game manual does NOT show this table: it draws the mapping as a Venn diagram of four ellipses, one per attribute, in this game's own layout (`packages/shared/src/modules/complicated-wires/venn.ts`). Outlines differ by line style and printed name as well as colour (red stripe solid red, blue stripe dashed blue, star dotted black, LED dash-dot yellow); a wire with no attributes falls in the frame outside every outline. Each region's letter comes from the solver's own lookup, and every region is also listed as text for screen readers.
 
 ---
 

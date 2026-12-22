@@ -61,8 +61,8 @@ export const DEV_MANUAL_PAGES: ManualPage[] = [
   // MORSE_ALPHABET / MORSE_TABLE constants the solver reads.
   ...getMorseCodeManualPages(),
   // Complicated Wires: CANONICAL content from the module's getManualPages()
-  // (Story 7.1) — the cut-code legend + 16-row truth table render from the same
-  // COMPLICATED_WIRES_TABLE the solver evaluates.
+  // (Story 7.1) — the cut-code legend + the Venn diagram, whose region letters
+  // come from the same lookup the solver evaluates.
   ...getComplicatedWiresManualPages(),
   // Wire Sequences: CANONICAL content from the module's getManualPages()
   // (Story 6.3) — the three colour occurrence tables render from the same

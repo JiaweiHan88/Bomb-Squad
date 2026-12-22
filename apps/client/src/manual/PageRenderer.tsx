@@ -2,6 +2,7 @@ import type { ManualMaze, ManualPage, ManualSection, ManualTable } from '@bomb-s
 import { splitColorWords, MANUAL_COLOR_INKS } from './colorWords.js';
 import { MazeDiagram } from './MazeDiagram.js';
 import { SymbolGridView } from './SymbolGrid.js';
+import { VennDiagram } from './VennDiagram.js';
 
 /**
  * Generic structured-data renderer: one ManualPage → paper-styled React (AC4).
@@ -122,6 +123,7 @@ function SectionView({ section }: { section: ManualSection }) {
       )}
       {section.mazes !== undefined && <MazeGridView mazes={section.mazes} />}
       {section.symbolGrid !== undefined && <SymbolGridView grid={section.symbolGrid} />}
+      {section.venn !== undefined && <VennDiagram venn={section.venn} />}
     </section>
   );
 }
