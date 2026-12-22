@@ -17,12 +17,19 @@ test('every sound variant is audible, unclipped and ends in silence', async ({ p
   const levels = await page.evaluate(async (): Promise<Level[]> => {
     const path = '/src/audio/cues.ts';
     const { SOUND_CUES, scheduleDemo } = (await import(/* @vite-ignore */ path)) as typeof import('../../src/audio/cues.js');
+    // Recorded voices must be decoded first, or their synthesised stand-in is what gets measured.
+    const samplesPath = '/src/audio/samples.ts';
+    const { preloadSamples, sample, EXPLOSION_SAMPLE_URL } = (await import(/* @vite-ignore */ samplesPath)) as typeof import('../../src/audio/samples.js');
+    await preloadSamples();
+    const probe = new OfflineAudioContext(1, 1, 44_100);
+    if (!sample({ ctx: probe, out: probe.destination }, EXPLOSION_SAMPLE_URL, 0)) throw new Error('explosion recording did not load');
     const rate = 44_100;
     const results: Level[] = [];
     for (const cue of SOUND_CUES) {
       for (const variant of cue.variants) {
         for (const demo of cue.demos) {
-          const end = Math.max(...demo.hits.map((h) => h.at)) + 2.5;
+          // Room for the longest voice: the explosion rings for just under 4 s.
+          const end = Math.max(...demo.hits.map((h) => h.at)) + 4.5;
           const ctx = new OfflineAudioContext(1, Math.ceil(end * rate), rate);
           scheduleDemo({ ctx, out: ctx.destination }, variant, demo, 0);
           const data = (await ctx.startRendering()).getChannelData(0);

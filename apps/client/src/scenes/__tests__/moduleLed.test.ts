@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { SOLVE_LED_FLASH_MS, solveLedVisual } from '../moduleLed.js';
 
-// DESIGN.md componentSpec.moduleSolveLed literals (colors.hud tokens).
-const LED_RED_GLOW = '#7A0000'; // --led-red-glow (armed: dim)
-const LED_GREEN = '#3DFF7A'; // --led-green (solved)
-const LED_GREEN_GLOW = '#15B548'; // --led-green-glow (solved emissive)
-const LED_RED = '#FF2E2E'; // --led-red (struck flash)
+// The dome's colours (moduleLed.ts): body colour, and the light it gives off.
+const ARMED_RED = '#4A0D0A';
+const ARMED_GLOW = '#B00C06';
+const LED_GREEN = '#5BFF8A';
+const LED_GREEN_GLOW = '#22E65A';
+const LED_RED = '#FF4A3A';
+const LED_RED_GLOW = '#FF2414';
 
 describe('solveLedVisual', () => {
   it('armed with no flash → dim red, low emissive', () => {
     const v = solveLedVisual('armed', null, false);
-    expect(v.color).toBe(LED_RED_GLOW);
-    expect(v.emissive).toBe(LED_RED_GLOW);
+    expect(v.color).toBe(ARMED_RED);
+    expect(v.emissive).toBe(ARMED_GLOW);
     expect(v.emissiveIntensity).toBeLessThan(0.5);
   });
 
@@ -30,7 +32,7 @@ describe('solveLedVisual', () => {
     for (const elapsed of [0, 300, 599]) {
       const v = solveLedVisual('armed', elapsed, false);
       expect(v.color).toBe(LED_RED);
-      expect(v.emissive).toBe(LED_RED);
+      expect(v.emissive).toBe(LED_RED_GLOW);
       expect(v.emissiveIntensity).toBeGreaterThan(0.5);
     }
   });

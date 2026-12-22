@@ -1,5 +1,6 @@
 import { useUiStore } from '../store/uiStore.js';
 import { scheduleDemo, type DemoHit, type SoundCue } from './cues.js';
+import { preloadSamples } from './samples.js';
 
 /**
  * In-game sound player (Story 10.1): one AudioContext for the page, separate
@@ -27,6 +28,8 @@ export function unlockSound(): void {
     master = ctx.createGain();
     master.gain.value = masterLevel();
     master.connect(ctx.destination);
+    // Recordings load from the first gesture on, long before a bomb can go off.
+    void preloadSamples();
   }
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
 }

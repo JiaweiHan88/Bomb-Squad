@@ -24,7 +24,14 @@ describe('bomb-casing appendix', () => {
 
   it('lists exactly the indicator labels and port types the bomb can show', () => {
     expect(cells(section('Indicators').table!.rows)).toEqual([...INDICATOR_LABELS]);
-    expect(cells(section('Ports').table!.rows)).toEqual([...PORT_TYPES]);
+    expect(section('Ports').ports!.entries.map((e) => e.port)).toEqual([...PORT_TYPES]);
+  });
+
+  it('describes every port in both languages (the bomb prints no port names)', () => {
+    for (const locale of ['en', 'zh'] as const) {
+      const ports = getEdgeworkManualPages(locale)[0]!.sections.find((s) => s.ports !== undefined)!.ports!;
+      for (const entry of ports.entries) expect(entry.description.length).toBeGreaterThan(8);
+    }
   });
 
   it('states the same ranges generation uses', () => {
@@ -50,5 +57,6 @@ describe('bomb-casing appendix', () => {
     expect(zh!.sections).toHaveLength(page!.sections.length);
     expect(zh!.sections.map((s) => s.table?.rows.length)).toEqual(page!.sections.map((s) => s.table?.rows.length));
     expect(cells(zh!.sections[3]!.table!.rows)).toEqual([...INDICATOR_LABELS]);
+    expect(zh!.sections[4]!.ports!.entries.map((e) => e.port)).toEqual([...PORT_TYPES]);
   });
 });

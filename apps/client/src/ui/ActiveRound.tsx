@@ -16,6 +16,7 @@ import SpeakerIndicator from './SpeakerIndicator.js';
 import MuteControl from './MuteControl.js';
 import AudioUnblockPrompt from './AudioUnblockPrompt.js';
 import { ROUND_IN_PROGRESS, LIFELINE_TOKENS_LABEL } from './copy.js';
+import { useDetonationPhase } from '../scenes/detonation.js';
 
 /**
  * Active-round surface routing (Story 8.3, FR11) — the same session URL shows
@@ -45,6 +46,7 @@ export default function ActiveRound() {
   // earner reads it here now (spectators/resting players see it inside the lounge).
   const lifelineTokens = useGameStore((s) => s.lifelineTokens);
   const manualLocale = useUiStore((s) => s.manualLocale);
+  const blast = useDetonationPhase();
 
   // The 11 module chapters + the casing appendix, sandbox-only `dev-demo`
   // dropped from BOTH manual paths (review 9.1): if the unrestricted list kept
@@ -69,6 +71,9 @@ export default function ActiveRound() {
   const isResting = myTeamId !== undefined && myTeamId !== session.activeTeamId;
 
   let surface: ReactNode;
+  // Does this surface show the bomb (and so its detonation)? The Expert's manual
+  // does not; the teamless fallback does not.
+  let showsBomb = true;
   if (isResting) {
     // A resting-team player (any role) watches the active bomb via the lounge (9.4).
     surface = <SpectatorLounge chapters={realChapters} />;
@@ -79,6 +84,7 @@ export default function ActiveRound() {
       </BombStage>
     );
   } else if (role === 'expert' && myTeamId !== undefined) {
+    showsBomb = false;
     surface =
       assignedChapterIds !== null ? (
         <ManualViewer chapters={realChapters} assignedChapterIds={withReferenceChapters(assignedChapterIds)} />
@@ -100,6 +106,7 @@ export default function ActiveRound() {
     // Reaching here, role is a teamless bomb-role or undefined (spectator/facilitator
     // were routed to the lounge above) — an earner is exactly the teamless bomb-role.
     const isTeamlessEarner = role === 'defuser' || role === 'expert';
+    showsBomb = false;
     const showTeamlessCounter = isTeamlessEarner && session.config.modifiers.spectatorLifelines;
     surface = (
       <div className="flex flex-1 flex-col items-center justify-center p-8">
@@ -121,10 +128,13 @@ export default function ActiveRound() {
 
   // The result banner overlays whatever role surface is showing (Story 8.5). It
   // self-hides while `resolution` is null, so this wrapper is inert mid-round.
+  // On a surface that shows the bomb it waits out the fireball first: its red
+  // tint would otherwise sit on top of the blast (scenes/detonation.ts).
+  const bannerWaits = showsBomb && blast === 'blast';
   return (
     <div className="relative flex flex-1 flex-col">
       {surface}
-      <ResolutionBanner />
+      {bannerWaits ? null : <ResolutionBanner />}
       {/* Bomb-Room lifeline toast overlay (Story 9.3): a top-right stacked, 8s,
           non-dismissable host on its own compositor layer. Sibling above the
           surface — reaches the active-team Defuser's bomb AND Expert's manual

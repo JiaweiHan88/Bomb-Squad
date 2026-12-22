@@ -19,6 +19,7 @@ export type {
   Cell,
   ManualMaze,
   ManualSymbol,
+  ManualPortChart,
   ManualSymbolGrid,
   ManualVenn,
   ManualVennRegion,

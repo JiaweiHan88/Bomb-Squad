@@ -12,7 +12,8 @@ import {
   WIRES_MODULE_ID,
   WIRE_SEQUENCES_MODULE_ID,
 } from '@bomb-squad/shared';
-import { drive, noise, tone, type AudioTarget } from './synth.js';
+import { EXPLOSION_SAMPLE_LEAD_S, EXPLOSION_SAMPLE_URL, sample } from './samples.js';
+import { drive, noise, room, tone, type AudioTarget } from './synth.js';
 
 /**
  * The game's sound effects (Story 10.1), as data. The FIRST variant of a cue is
@@ -284,16 +285,78 @@ export const MORSE: SoundCue = {
 
 // ─── Round endings ───────────────────────────────────────────────────────────
 
+/** Casing fragments landing on the steel table: [seconds after the blast, Hz, length, gain]. */
+const DEBRIS: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0.21, 5200, 0.05, 0.39], [0.33, 3800, 0.07, 0.34], [0.46, 6400, 0.04, 0.29], [0.58, 4400, 0.06, 0.31],
+  [0.74, 7000, 0.035, 0.21], [0.93, 3400, 0.08, 0.26], [1.12, 5600, 0.04, 0.17], [1.36, 4200, 0.06, 0.16],
+  [1.66, 6000, 0.035, 0.1],
+];
+/** The pieces that ring when they hit: [seconds after the blast, Hz, length, gain]. */
+const PINGS: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0.29, 2350, 0.34, 0.07], [0.52, 3120, 0.26, 0.055], [0.88, 1870, 0.4, 0.05], [1.24, 2790, 0.3, 0.035],
+];
+
+/**
+ * The synthesised explosion. Built in layers that stay apart: the first blast
+ * pushed everything through one hard clipper and closed its filter within half
+ * a second, which left a thud with nothing above 2 kHz — inaudible on laptop
+ * speakers.
+ */
+const shockwave: Voice = (t, at) => {
+  const hall = room(t, 0.6);
+  // Everything but the debris meets in one soft limiter.
+  const bus = drive(hall, 1.6, 0.6);
+  // The crack: a broadband snap that arrives before anything else.
+  noise(bus, { at, dur: 0.11, attack: 0.0005, gain: 1, filter: 'highpass', freq: 1800 });
+  noise(bus, { at, dur: 0.3, attack: 0.001, hold: 0.03, gain: 1.2, filter: 'bandpass', freq: 1300, to: 600, q: 0.5 });
+  // The thump: a sine dropping through the chest.
+  tone(bus, { at, dur: 1.3, attack: 0.003, hold: 0.08, gain: 1.3, type: 'sine', freq: 150, to: 40, glide: 0.22 });
+  // The roar: driven noise that closes slowly as the fireball cools.
+  const hot = drive(bus, 3, 0.75);
+  noise(hot, { at, dur: 2.4, attack: 0.004, hold: 0.22, gain: 1.3, filter: 'lowpass', freq: 3600, to: 380 });
+  noise(hot, { at, dur: 2, attack: 0.01, hold: 0.2, gain: 1.1, filter: 'bandpass', freq: 700, to: 260, q: 0.5 });
+  tone(hot, { at, dur: 1.8, attack: 0.004, hold: 0.15, gain: 0.6, type: 'triangle', freq: 82, to: 33, glide: 0.9 });
+  // Air: the hiss of the blast wave, which keeps the tail from going dull.
+  noise(bus, {
+    at: at + 0.02, dur: 2.1, attack: 0.03, hold: 0.12, gain: 0.32, filter: 'bandpass', freq: 4200, to: 2000, q: 0.4,
+  });
+  // Rumble rolling away.
+  noise(bus, { at: at + 0.1, dur: 3.4, attack: 0.15, hold: 0.4, gain: 1.4, filter: 'lowpass', freq: 300, to: 80 });
+  for (const [after, freq, dur, gain] of DEBRIS) {
+    noise(hall, { at: at + after, dur, attack: 0.001, gain, filter: 'bandpass', freq, q: 2.5 });
+  }
+  for (const [after, freq, dur, gain] of PINGS) {
+    tone(hall, { at: at + after, dur, attack: 0.001, gain, type: 'triangle', freq, to: freq * 0.985 });
+    tone(hall, { at: at + after, dur: dur * 0.6, attack: 0.001, gain: gain * 0.5, type: 'sine', freq: freq * 2.76 });
+  }
+};
+
 export const EXPLOSION: SoundCue = {
   id: 'explosion',
   title: 'Explosion',
   when: 'Third strike or time up.',
   variants: [
     {
+      id: 'recorded',
+      name: 'Recorded blast',
+      trim: 0.9,
+      note: 'A recording (samples.ts); the synthesised shockwave stands in until it has loaded',
+      play: (t, at) => {
+        if (!sample(t, EXPLOSION_SAMPLE_URL, at, EXPLOSION_SAMPLE_LEAD_S)) shockwave(t, at, 0);
+      },
+    },
+    {
+      id: 'shockwave',
+      name: 'Shockwave (synthesised)',
+      trim: 0.85,
+      note: 'Sharp crack, bright roar that rings in the room, debris raining down',
+      play: shockwave,
+    },
+    {
       id: 'blast',
-      name: 'Full blast',
+      name: 'Low thud (previous)',
       trim: 0.95,
-      note: 'Hard crack, then distorted rumble',
+      note: 'Short and bass-heavy; kept for comparison',
       play: (t, at) => {
         const hot = drive(t, 4, 0.75);
         noise(hot, { at, dur: 0.12, attack: 0.001, gain: 1, filter: 'highpass', freq: 900 });

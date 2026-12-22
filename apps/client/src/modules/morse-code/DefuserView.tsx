@@ -1,237 +1,179 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Text } from '@react-three/drei';
-import type { MeshStandardMaterial } from 'three';
-import { useGameStore } from '../../store/gameStore.js';
+import type { Mesh, MeshStandardMaterial, SpriteMaterial } from 'three';
 import { prefersReducedMotion } from '../../scenes/dom.js';
-import type { ModuleDefuserViewProps } from '../registry.js';
 import { dispatchModuleAction } from '../dispatch.js';
-import { moduleClickHandlers } from '../interaction.js';
 import { playMorseFlash } from '../../audio/gameSounds.js';
-import { MORSE_CODE_MODULE_ID, MORSE_FREQUENCIES, formatMorseFrequency, type MorseCodeState } from './types.js';
+import type { ModuleDefuserViewProps } from '../registry.js';
+import { MORSE_CODE_MODULE_ID, MORSE_FREQUENCIES, type MorseCodeState } from './types.js';
 import { morsePatternForWord } from './solve.js';
+import { FONT_SEG, G, M, hdr, insulationMaterial } from '../../scenes/materials.js';
+import { Arrow, GlowLabel, Label, Led, Push, Screen } from '../../scenes/parts.js';
+import { isSolved, useModuleState } from '../moduleParts.js';
 
 /**
- * Morse Code DefuserView — R3F rendering ONLY, zero game logic. A lamp flashes
- * the transmitted `word` in Morse on a loop (pure presentation — the timeline
- * derives from the word); a frequency dial (up/down + LCD readout) and a TX
- * button are the only inputs. The answer (the frequency) is validated
- * server-side and never present here — the Defuser sees only the flashes.
- *
- * FLASH PLAYBACK (copied from Simon 7.2's architecture): driven exclusively from
- * useFrame off a clock ref, emissiveIntensity mutated in place — zero React
- * state, zero per-frame allocations. The on/off timeline is precomputed ONCE per
- * word (useMemo) as cumulative segment boundaries; each frame advances a cursor
- * ref, never Array.find.
- *
- * CRITICAL DIVERGENCE FROM SIMON 7.2 — do NOT reset playback on every `data`
- * reference change. The store hands a fresh `data` object on every MODULE_UPDATE,
- * and for Morse the dial moves on every FREQ_UP/DOWN click. Restarting the
- * transmission on a dial click would garble mid-word decoding. We reset the clock
- * ONLY when the `word` primitive changes (compared in a ref) or on mount, and we
- * keep looping across dial moves AND across a wrong-TX strike (the physical lamp
- * doesn't care). A reviewer must not "fix" this back to Simon's data-keyed reset.
- *
- * SOLVED: a solved module goes quiescent — the lamp holds dark and clicks neither
- * animate nor dispatch (7.2's solved-quiescent pattern).
- *
- * PHOTOSENSITIVITY: UNIT ≥ 0.17s keeps the worst-case cadence (dot + gap) under
- * 3 flashes/sec. prefers-reduced-motion scales the tempo uniformly (delta ×0.6),
- * preserving the dot:dash ratio and the discrete on/off steps.
+ * Morse Code DefuserView — R3F rendering + dispatch only, zero game logic.
+ * Drawn for the square module bay: ModuleBay mounts this group on the recessed
+ * face, and the body stays inside ±0.38 (the status LED owns the top-right
+ * corner). Mesh names are the e2e projection targets.
  */
 
-/** Standard Morse timing in UNITs. */
-const UNIT = 0.25; // seconds per unit (2 flashes/sec worst case — under the 3/sec floor)
-const DOT_ON = 1;
-const DASH_ON = 3;
-const SYMBOL_GAP = 1; // between symbols within a letter
-const LETTER_GAP = 3; // between letters
-const WORD_GAP = 7; // before the word repeats
+const UNIT = 0.25;
+const AMBER = '#FFB21E';
+const MORSE_INK = hdr('#FFC44A', 2);
+const TUNER_X = 0.03;
+const TUNER_HALF = 0.165;
 
-const LAMP_COLOR = '#F2C744'; // amber signal lamp
-const LAMP_OFF_EMISSIVE = 0.04;
-const LAMP_ON_EMISSIVE = 1.1;
-const LCD_COLOR = '#7CFF6B';
-const BTN_COLOR = '#d7d2c4';
-const BTN_INK = '#0b0f0a';
-const BASE_Z = 0.02;
-
-/** A precomputed flash timeline: on/off flags + cumulative boundaries (seconds). */
 interface FlashTimeline {
   readonly on: ReadonlyArray<boolean>;
-  /** boundaries[i]..boundaries[i+1] is segment i; boundaries[last] === loop. */
   readonly boundaries: ReadonlyArray<number>;
   readonly loop: number;
 }
 
-/** Build the cumulative on/off segments for a word — ONCE per word (useMemo). */
 function buildTimeline(word: string): FlashTimeline {
   const letters = morsePatternForWord(word);
   const on: boolean[] = [];
-  const durs: number[] = []; // in UNITs
+  const durations: number[] = [];
   letters.forEach((code, li) => {
     [...code].forEach((symbol, si) => {
       on.push(true);
-      durs.push(symbol === '-' ? DASH_ON : DOT_ON);
+      durations.push(symbol === '-' ? 3 : 1);
       if (si < code.length - 1) {
         on.push(false);
-        durs.push(SYMBOL_GAP);
+        durations.push(1);
       }
     });
-    // Gap AFTER this letter: letter gap between letters, word gap after the last.
     on.push(false);
-    durs.push(li < letters.length - 1 ? LETTER_GAP : WORD_GAP);
+    durations.push(li < letters.length - 1 ? 3 : 7);
   });
   const boundaries: number[] = [0];
   let acc = 0;
-  for (const d of durs) {
+  for (const d of durations) {
     acc += d * UNIT;
     boundaries.push(acc);
   }
   return { on, boundaries, loop: acc };
 }
 
-/** Select the whole module envelope — the view needs `status` (solved) + `data`. */
-function selectMorseModule(moduleIndex: number) {
-  return (s: ReturnType<typeof useGameStore.getState>) => {
-    const mod = s.bomb?.modules[moduleIndex];
-    return mod?.moduleId === MORSE_CODE_MODULE_ID ? mod : null;
-  };
-}
-
 export function MorseCodeDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
-  const selector = useMemo(() => selectMorseModule(moduleIndex), [moduleIndex]);
-  const mod = useGameStore(selector);
-  const data = (mod?.data as MorseCodeState | undefined) ?? null;
+  const mod = useModuleState<MorseCodeState>(moduleIndex, MORSE_CODE_MODULE_ID);
+  const data = mod?.data ?? null;
   const word = data?.word ?? null;
   const solved = mod?.status === 'solved';
-
-  // Timeline rebuilds ONLY when the word changes — never on a dial move.
   const timeline = useMemo(() => (word ? buildTimeline(word) : null), [word]);
 
   const clock = useRef(0);
-  const cursor = useRef(0); // current segment index; advanced monotonically
+  const cursor = useRef(0);
   const lastWord = useRef<string | null>(null);
-  const beeped = useRef(-1); // segment whose beep already played
+  const beeped = useRef(-1);
   const lamp = useRef<MeshStandardMaterial | null>(null);
+  const halo = useRef<SpriteMaterial | null>(null);
+  const needle = useRef<Mesh>(null);
   const reduced = useMemo(() => prefersReducedMotion(), []);
+  const needleX = data ? ((data.freqIndex / (MORSE_FREQUENCIES.length - 1)) * 2 - 1) * TUNER_HALF : 0;
 
   useFrame((_, delta) => {
-    // Reset playback ONLY when the word changes (or first mount) — NOT on every
-    // data change. Dial moves hand a fresh data object but the same word; the
-    // transmission must keep looping. (Deliberate divergence from Simon 7.2 —
-    // do not change this to a data-keyed reset.)
+    // The tuner needle glides to the dialled frequency.
+    if (needle.current) needle.current.position.x += (needleX - needle.current.position.x) * Math.min(1, delta * 16);
+
+    // Restart ONLY when the word changes — never on a dial move.
     if (word !== lastWord.current) {
       lastWord.current = word;
       clock.current = 0;
       cursor.current = 0;
       beeped.current = -1;
     }
-
-    const mat = lamp.current;
-    if (!mat || !timeline) return;
-
-    // Solved → lamp dark, playback frozen.
-    if (solved) {
-      mat.emissiveIntensity = LAMP_OFF_EMISSIVE;
-      return;
-    }
-
-    const tempo = reduced ? 0.6 : 1;
-    clock.current += delta * tempo;
-    const { boundaries, on, loop } = timeline;
-    let local = clock.current % loop;
-    if (local < 0) local += loop;
-
-    // Advance the cursor to the segment covering `local` (ref-scan, no alloc).
-    if (local < boundaries[cursor.current]) cursor.current = 0; // wrapped
-    while (cursor.current < on.length - 1 && local >= boundaries[cursor.current + 1]) {
-      cursor.current++;
-    }
-    // Beep once as each lit segment starts, lasting as long as the lamp is on.
-    const segment = cursor.current;
-    if (segment !== beeped.current) {
-      beeped.current = segment;
-      if (on[segment]) {
-        playMorseFlash(moduleIndex, (boundaries[segment + 1] - boundaries[segment]) / UNIT / tempo);
+    const material = lamp.current;
+    if (!material || !timeline) return;
+    let lit = false;
+    if (!solved) {
+      const tempo = reduced ? 0.6 : 1;
+      clock.current += delta * tempo;
+      const { boundaries, on, loop } = timeline;
+      const local = clock.current % loop;
+      if (local < boundaries[cursor.current]) cursor.current = 0;
+      while (cursor.current < on.length - 1 && local >= boundaries[cursor.current + 1]) cursor.current++;
+      const segment = cursor.current;
+      if (segment !== beeped.current) {
+        beeped.current = segment;
+        if (on[segment]) playMorseFlash(moduleIndex, (boundaries[segment + 1] - boundaries[segment]) / UNIT / tempo);
       }
+      lit = on[segment];
     }
-    mat.emissiveIntensity = on[cursor.current] ? LAMP_ON_EMISSIVE : LAMP_OFF_EMISSIVE;
+    material.emissiveIntensity = lit ? 3 : 0.06;
+    material.color.set(lit ? '#FFD27A' : '#3A2A0C');
+    if (halo.current) halo.current.opacity = lit ? 0.5 : 0;
   });
 
   if (!data) return null;
 
-  const dispatchIfArmed = (action: { type: 'FREQ_UP' | 'FREQ_DOWN' | 'TX' }) => {
-    const live = useGameStore.getState().bomb?.modules[moduleIndex];
-    if (live?.status === 'solved') return; // solved-inert: no dead traffic
-    dispatchModuleAction(moduleIndex, action);
+  const act = (type: 'FREQ_UP' | 'FREQ_DOWN' | 'TX') => () => {
+    if (!isSolved(moduleIndex)) dispatchModuleAction(moduleIndex, { type });
   };
-
-  const upHandlers = moduleClickHandlers(() => dispatchIfArmed({ type: 'FREQ_UP' }));
-  const downHandlers = moduleClickHandlers(() => dispatchIfArmed({ type: 'FREQ_DOWN' }));
-  const txHandlers = moduleClickHandlers(() => dispatchIfArmed({ type: 'TX' }));
+  const mhz = (MORSE_FREQUENCIES[data.freqIndex] / 1000).toFixed(3);
 
   return (
     <group>
-      {/* Flashing signal lamp. */}
-      <mesh position={[0, 0.2, BASE_Z]}>
-        <sphereGeometry args={[0.07, 24, 24]} />
-        <meshStandardMaterial
-          ref={(m) => {
-            lamp.current = m;
-          }}
-          color={LAMP_COLOR}
-          emissive={LAMP_COLOR}
-          emissiveIntensity={LAMP_OFF_EMISSIVE}
-        />
-      </mesh>
+      {/* Signal lamp. */}
+      <Led
+        position={[-0.27, 0.275, 0]}
+        color={AMBER}
+        on={false}
+        r={0.05}
+        halo={3.2}
+        materialRef={(m) => {
+          lamp.current = m;
+        }}
+        glowRef={(m) => {
+          halo.current = m;
+        }}
+      />
 
-      {/* Frequency LCD readout (re-renders on freqIndex change). */}
-      <mesh position={[0, 0.02, BASE_Z]}>
-        <boxGeometry args={[0.44, 0.13, 0.03]} />
-        <meshStandardMaterial color="#12210f" emissive={LCD_COLOR} emissiveIntensity={0.25} />
-      </mesh>
-      <Text
-        font="/fonts/DSEG7Classic-Regular.ttf"
-        fontSize={0.07}
-        color={LCD_COLOR}
-        anchorX="center"
-        anchorY="middle"
-        position={[0, 0.02, BASE_Z + 0.02]}
-      >
-        {formatMorseFrequency(MORSE_FREQUENCIES[data.freqIndex])}
-      </Text>
-
-      {/* Dial down / up controls. name = e2e projection target (TD-7), render-only. */}
-      <group name={`m${moduleIndex}-morse-down`} position={[-0.16, -0.18, BASE_Z]} {...downHandlers}>
-        <mesh>
-          <boxGeometry args={[0.12, 0.12, 0.03]} />
-          <meshStandardMaterial color={BTN_COLOR} emissive={BTN_COLOR} emissiveIntensity={0.05} />
+      {/* Tuner scale: one tick per frequency, the red needle marks the dial. */}
+      <group position={[TUNER_X, 0.275, 0]}>
+        <mesh geometry={G.box} material={M.darkSteel} scale={[TUNER_HALF * 2 + 0.06, 0.085, 0.016]} position={[0, 0, 0.008]} />
+        <mesh geometry={G.box} material={M.cream} scale={[TUNER_HALF * 2 + 0.03, 0.055, 0.003]} position={[0, 0, 0.0175]} />
+        {MORSE_FREQUENCIES.map((_, i) => (
+          <mesh
+            key={i}
+            geometry={G.box}
+            material={M.ink}
+            scale={[0.004, i % 5 === 0 ? 0.034 : 0.02, 0.001]}
+            position={[((i / (MORSE_FREQUENCIES.length - 1)) * 2 - 1) * TUNER_HALF, -0.006, 0.0195]}
+            userData={{ fx: true }}
+          />
+        ))}
+        <mesh ref={needle} geometry={G.box} scale={[0.008, 0.062, 0.006]} position={[needleX, 0, 0.023]}>
+          <meshStandardMaterial color="#FF3322" emissive="#FF2414" emissiveIntensity={1.6} />
         </mesh>
-        <Text font="/fonts/jetbrains-mono-700.ttf" fontSize={0.08} color={BTN_INK} anchorX="center" anchorY="middle" position={[0, 0, 0.02]}>
-          {'▼'}
-        </Text>
-      </group>
-      <group name={`m${moduleIndex}-morse-up`} position={[0.16, -0.18, BASE_Z]} {...upHandlers}>
-        <mesh>
-          <boxGeometry args={[0.12, 0.12, 0.03]} />
-          <meshStandardMaterial color={BTN_COLOR} emissive={BTN_COLOR} emissiveIntensity={0.05} />
-        </mesh>
-        <Text font="/fonts/jetbrains-mono-700.ttf" fontSize={0.08} color={BTN_INK} anchorX="center" anchorY="middle" position={[0, 0, 0.02]}>
-          {'▲'}
-        </Text>
       </group>
 
-      {/* TX transmit button. name = e2e projection target (TD-7), render-only. */}
-      <group name={`m${moduleIndex}-morse-tx`} position={[0, -0.18, BASE_Z]} {...txHandlers}>
-        <mesh>
-          <boxGeometry args={[0.14, 0.12, 0.03]} />
-          <meshStandardMaterial color="#C0392B" emissive="#C0392B" emissiveIntensity={0.12} />
-        </mesh>
-        <Text font="/fonts/jetbrains-mono-700.ttf" fontSize={0.05} color="#f4f1e8" anchorX="center" anchorY="middle" position={[0, 0, 0.02]}>
+      <Screen position={[-0.035, 0.07, 0]} size={[0.4, 0.15]} tint="#120B02">
+        <GlowLabel size={0.088} color={MORSE_INK} font={FONT_SEG} position={[-0.035, 0, 0]}>
+          {mhz}
+        </GlowLabel>
+        <GlowLabel size={0.034} color={MORSE_INK} position={[0.155, -0.03, 0]} opacity={0.8}>
+          MHz
+        </GlowLabel>
+      </Screen>
+
+      {/* Dial down / up, either side of the display. */}
+      <Push name={`m${moduleIndex}-morse-down`} position={[-0.315, 0.07, 0]} onPress={act('FREQ_DOWN')}>
+        <mesh geometry={G.box} material={M.keyCream} scale={[0.085, 0.15, 0.036]} position={[0, 0, 0.018]} />
+        <Arrow direction="left" size={0.05} position={[0, 0, 0.0375]} />
+      </Push>
+      <Push name={`m${moduleIndex}-morse-up`} position={[0.245, 0.07, 0]} onPress={act('FREQ_UP')}>
+        <mesh geometry={G.box} material={M.keyCream} scale={[0.085, 0.15, 0.036]} position={[0, 0, 0.018]} />
+        <Arrow direction="right" size={0.05} position={[0, 0, 0.0375]} />
+      </Push>
+
+      <Push name={`m${moduleIndex}-morse-tx`} position={[-0.035, -0.2, 0]} onPress={act('TX')} travel={0.016}>
+        <mesh geometry={G.box} material={M.darkSteel} scale={[0.38, 0.19, 0.016]} position={[0, 0, 0.008]} />
+        <mesh geometry={G.box} material={insulationMaterial('#C9341E')} scale={[0.33, 0.14, 0.05]} position={[0, 0, 0.03]} />
+        <Label size={0.085} color="#F6F1E4" position={[0, 0, 0.0565]} spacing={0.12}>
           TX
-        </Text>
-      </group>
+        </Label>
+      </Push>
     </group>
   );
 }

@@ -62,34 +62,3 @@ export function lcdGlowIntensity(
   const phase = (1000 - (remainingMs % 1000)) / 1000;
   return base + LCD_GLOW_PULSE_BOOST * (1 - phase);
 }
-
-// ─── Housing geometry (chassis-local) ────────────────────────────────────────
-// The LCD housing sits on the chassis top face (+y), centred at x = 0, in the
-// band between 4.2's indicator zone (rows around z = −0.25, single-row max
-// z-extent −0.18) and the battery tray (single-row min z-extent +0.02).
-// Supported envelope: ≤6 indicators / ≤8 batteries (single-row layouts) — the
-// overlap test in __tests__/timerLcd.test.ts enforces it; two-row layouts
-// would consume the band and need a renegotiation with Story 8.2's ranges.
-
-/** Housing box [w, h, d] (mutable tuple type matches CHASSIS_SIZE / R3F args).
- *  0.62 tall (was 0.55) so the LCD's digits clear the battery cells standing in
- *  front of it at the overview pose — the upright housing no longer tilts its
- *  face up over them. */
-export const TIMER_HOUSING_SIZE: [number, number, number] = [1.1, 0.62, 0.16];
-/** Housing footprint on the top face, for overlap tests. */
-export const TIMER_HOUSING_FOOTPRINT = {
-  halfWidth: TIMER_HOUSING_SIZE[0] / 2,
-  minZ: -0.16,
-  maxZ: 0,
-} as const;
-/** Footprint centre → housing box centre z. */
-export const TIMER_HOUSING_CENTER_Z =
-  (TIMER_HOUSING_FOOTPRINT.minZ + TIMER_HOUSING_FOOTPRINT.maxZ) / 2;
-
-/**
- * The 84px ruling (DESIGN typography.scale.timer) translated to world units:
- * at the overview pose (distance ≈5.2, fov 45°, 1080p stage) one pixel
- * ≈ 2·5.2·tan(22.5°)/1080 ≈ 0.004 world units → 84px digits ≈ 0.35 world
- * units tall (same conversion documented for the 10px solve LED in 4.3).
- */
-export const TIMER_DIGIT_HEIGHT = 0.35;

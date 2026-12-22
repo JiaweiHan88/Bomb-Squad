@@ -2,15 +2,18 @@
  * Pure module-slot layout for the bomb scene (no React, no three.js).
  *
  * Project rule: module geometry/layout is data-driven, never hardcoded JSX
- * repetition. Since Story 4.3 the slot list is driven by BombState.modules
- * (each slot renders its module's data — id → renderer registry lookup,
- * status → solve LED); this file owns only the position math.
+ * repetition. The slot list is driven by BombState.modules (each slot renders
+ * its module's data — id → renderer registry lookup, status → status LED);
+ * this file owns only the position math.
  *
- * Slots fill a 3-wide grid on the chassis front face, then continue onto the
- * back face (mirroring the KTANE two-faced bomb). The grid grows downward in
- * rows as needed, so any count lays out without overlap — the 6-per-face nominal
- * is just the dev-harness baseline, not a cap.
+ * The carry-case bomb has a 3×2 grid of square bays on the front and on the
+ * back (dims.ts). Bay 0 (front, top-left) is the timer, so module i sits in
+ * bay i + 1: five modules on the front, then six on the back. That is exactly
+ * the game's maximum (MAX_MODULE_COUNT = 11); a longer list is truncated —
+ * there is no bay to put a twelfth module in. Unused bays get a blank plate.
  */
+import { BAY_COUNT, TIMER_SLOT, slotFor } from './dims.js';
+
 export interface ModuleSlot {
   moduleIndex: number;
   /** Slot centre in chassis-local space [x, y, z]. */
@@ -19,17 +22,11 @@ export interface ModuleSlot {
   normal: [number, number, number];
 }
 
-/** Slots per face: 3 columns × 2 rows. */
-const COLS = 3;
-const ROWS = 2;
-const SLOTS_PER_FACE = COLS * ROWS;
+/** Modules the case can carry: every bay but the timer's. */
+export const MODULE_CAPACITY = BAY_COUNT - 1;
 
-/** Chassis proportions (must match the placeholder chassis in BombScene). */
-export const CHASSIS_SIZE: [number, number, number] = [3, 1.5, 1.05];
-
-/** Spacing between slot centres. */
-const STEP_X = 0.95;
-const STEP_Y = 0.7;
+/** Bay index of module `moduleIndex` (the timer owns bay 0). */
+export const bayIndexFor = (moduleIndex: number): number => moduleIndex + 1;
 
 /** 1-based, zero-padded bay micro-label (mockup .bay-tag): 0 → "MOD-01". */
 export function formatBayTag(moduleIndex: number): string {
@@ -48,32 +45,22 @@ export function formatModuleType(moduleId: string): string {
 
 export function computeModuleLayout(count: number): ModuleSlot[] {
   if (!Number.isFinite(count) || count <= 0) return [];
-
-  const slots: ModuleSlot[] = [];
-  const faceZ = CHASSIS_SIZE[2] / 2;
-
-  for (let i = 0; i < count; i++) {
-    const faceBatch = Math.floor(i / SLOTS_PER_FACE);
-    const face = faceBatch % 2 === 0 ? 1 : -1;
-    // Running slot index ON THIS FACE: prior full batches on the same face
-    // contribute SLOTS_PER_FACE each. This lets the grid grow downward in extra
-    // rows instead of wrapping a third batch back onto an occupied face (which
-    // silently overlapped slot 12 onto slot 0).
-    const onFace = Math.floor(faceBatch / 2) * SLOTS_PER_FACE + (i % SLOTS_PER_FACE);
-    const col = onFace % COLS;
-    const row = Math.floor(onFace / COLS);
-    // Centre the grid: col 0..2 → -1..+1 steps; row 0..1 → +0.5/-0.5 steps,
-    // growing downward for overflow rows. Mirror x on the back face so the grid
-    // reads left-to-right when facing it.
-    const x = (col - (COLS - 1) / 2) * STEP_X * face;
-    const y = ((ROWS - 1) / 2 - row) * STEP_Y;
-
-    slots.push({
-      moduleIndex: i,
-      position: [x, y, face * faceZ],
-      normal: [0, 0, face],
-    });
-  }
-
-  return slots;
+  return Array.from({ length: Math.min(Math.floor(count), MODULE_CAPACITY) }, (_, moduleIndex) => {
+    const slot = slotFor(bayIndexFor(moduleIndex));
+    return { moduleIndex, position: slot.position, normal: [0, 0, slot.face] };
+  });
 }
+
+/** Bays left without a module by a `count`-module bomb (they get a blank plate). */
+export function emptyBayIndexes(count: number): number[] {
+  const used = computeModuleLayout(count).length;
+  const empty: number[] = [];
+  for (let bay = 0; bay < BAY_COUNT; bay++) {
+    if (bay !== TIMER_SLOT && bay > used) empty.push(bay);
+  }
+  return empty;
+}
+
+/** True when any module sits on the back face (which then needs its own clock). */
+export const usesBackFace = (count: number): boolean =>
+  computeModuleLayout(count).some((slot) => slot.normal[2] < 0);

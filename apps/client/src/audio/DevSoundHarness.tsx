@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '../ui/Button.js';
 import { SOUND_CUES, scheduleDemo, type CueDemo, type CueVariant, type SoundCue } from './cues.js';
+import { preloadSamples } from './samples.js';
 
 /**
  * Sound audition page — mounted at `/dev/sounds` by App.tsx, same pattern as
@@ -24,13 +25,14 @@ function useAuditionPlayer(volume: number) {
     if (masterRef.current) masterRef.current.gain.value = volume;
   }, [volume]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Recordings decode without a gesture, so they are in before the first click.
+    void preloadSamples();
+    return () => {
       void ctxRef.current?.close();
       ctxRef.current = null;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const stop = useCallback(() => {
     busRef.current?.disconnect();

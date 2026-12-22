@@ -1,14 +1,18 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { CameraControls, Stats } from '@react-three/drei';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { CameraControls, PerformanceMonitor, Stats } from '@react-three/drei';
 import CameraControlsImpl from 'camera-controls';
+import type { Group, Material, Mesh } from 'three';
 import { useGameStore } from '../store/gameStore.js';
 import { useUiStore } from '../store/uiStore.js';
-import { CHASSIS_SIZE, computeModuleLayout, type ModuleSlot } from './layout.js';
-import { ChassisFeatures } from './ChassisFeatures.js';
-import { ModuleBay } from './ModuleBay.js';
-import { TimerLcd } from './TimerLcd.js';
-import { StrikeIndicator } from './StrikeIndicator.js';
+import { computeModuleLayout, emptyBayIndexes, usesBackFace, type ModuleSlot } from './layout.js';
+import { DEPTH, FRAME, HALF_H, TIMER_SLOT, slotFor } from './dims.js';
+import { BlankBay, ModuleBay, TimerBay } from './ModuleBay.js';
+import { Casing } from './Casing.js';
+import { Edgework } from './Edgework.js';
+import { Explosion } from './Explosion.js';
+import { TimerFace, TimerRepeater } from './TimerFace.js';
+import { Backdrop, Bloom, Dust, LightRig, Studio, TableShadow } from './SceneFx.js';
 import { DEV_BOMB_CONTEXT } from './devBombContext.js';
 import { DEV_PLACEHOLDER_MODULES } from './devBombState.js';
 import { E2eSceneHook } from './E2eSceneHook.js';
@@ -16,45 +20,23 @@ import { isTextEntryTarget, prefersReducedMotion } from './dom.js';
 import { setModuleInteractionReadOnly } from '../modules/interaction.js';
 
 /**
- * Bomb scene: bakelite chassis with diegetic BombContext metadata (Story 4.2)
- * + registry-driven module bays with solve LEDs (Story 4.3)
- * + the diegetic 7-segment timer LCD with client extrapolation (Story 4.4)
- * + the strike indicator LEDs beside the timer (Story 4.5)
- * + the orbit/zoom/focus camera rig (Story 4.1).
+ * Bomb scene: the carry-case bomb on the workbench.
+ *   - casing with modelled edgework (batteries, serial, ports, indicators)
+ *   - square bays: the timer, the registry-driven modules, blank plates
+ *   - the orbit/zoom/focus camera rig
+ *   - the room (backdrop, view-locked lights, dust, bloom) and the detonation
  * Rendering only — zero game logic (R3F components are dumb renderers).
- * Preparation placeholder view lands in 4.6; snapshot sync/60fps pass in 4.7.
  */
 
-/** Brass corner screws on the front/back faces (mockup .screw, Flow 1 "brass
- *  screws") — data-driven from a positions array, not JSX repetition. */
-const SCREW_POSITIONS: ReadonlyArray<[number, number, number]> = (
-  [1, -1] as const
-).flatMap((face) =>
-  ([1, -1] as const).flatMap((sx) =>
-    ([1, -1] as const).map(
-      (sy): [number, number, number] => [
-        sx * (CHASSIS_SIZE[0] / 2 - 0.15),
-        sy * (CHASSIS_SIZE[1] / 2 - 0.13),
-        face * (CHASSIS_SIZE[2] / 2 + 0.012),
-      ],
-    ),
-  ),
-);
-
-/** Raised bakelite-deep ribs near each end — shadowed-edge accent (DESIGN.md
- *  bakeliteDeep "shadowed chassis edge"), inset from the ±x faces so the
- *  serial sticker's end face stays clean. */
-const RIB_X = CHASSIS_SIZE[0] / 2 - 0.08;
-const RIB_SIZE: [number, number, number] = [0.08, CHASSIS_SIZE[1] + 0.06, CHASSIS_SIZE[2] + 0.06];
-
-/** Overview pose framing the whole chassis inside the 16:9 stage. */
-const OVERVIEW_POSITION: [number, number, number] = [0, 1.1, 5.2];
-const OVERVIEW_TARGET: [number, number, number] = [0, 0, 0];
+/** Overview pose framing the whole case inside the 16:9 stage. */
+const OVERVIEW_POSITION: [number, number, number] = [0, 0.55, 5.9];
+const OVERVIEW_TARGET: [number, number, number] = [0, 0.08, 0];
 /** Eye distance from a module face when focused (camera dollies to here). */
 const FOCUS_DISTANCE = 1.6;
-/** Zoom clamps: can't enter the chassis, can't lose it to a speck. */
-const MIN_DISTANCE = 1.2;
-const MAX_DISTANCE = 10;
+/** Zoom clamps: can't enter the case, can't lose it to a speck. */
+const MIN_DISTANCE = 1.3;
+const MAX_DISTANCE = 11;
+
 function CameraRig({ slots, readOnly = false }: { slots: ModuleSlot[]; readOnly?: boolean }) {
   const controlsRef = useRef<CameraControlsImpl | null>(null);
   // Reactive subscription is correct here: focus changes are click-rate, not
@@ -123,7 +105,9 @@ function CameraRig({ slots, readOnly = false }: { slots: ModuleSlot[]; readOnly?
     );
   }, [activeModuleIndex, slots, readOnly]);
 
-  return <CameraControls ref={controlsRef} minDistance={MIN_DISTANCE} maxDistance={MAX_DISTANCE} />;
+  return (
+    <CameraControls ref={controlsRef} minDistance={MIN_DISTANCE} maxDistance={MAX_DISTANCE} smoothTime={0.22} />
+  );
 }
 
 /** Opt-in FPS/ms overlay (stats.js via drei) for AC-3 verification. Off unless
@@ -132,13 +116,114 @@ function CameraRig({ slots, readOnly = false }: { slots: ModuleSlot[]; readOnly?
 const SHOW_STATS =
   typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('stats');
 
+/**
+ * True when WebGL is drawn by the CPU (no GPU acceleration: a VM, a remote
+ * desktop, a blocked driver, the headless e2e browser). Such a machine cannot
+ * afford bloom or shadow maps, and waiting for the frame-rate monitor to find
+ * that out costs it its first seconds.
+ */
+function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  return /swiftshader|llvmpipe|software|basic render/i.test(renderer);
+}
+
+/** `?lowfx` forces the low-detail look (and `?lowfx=0` forbids it), for comparing the two. */
+const LOW_FX_PARAM =
+  typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('lowfx');
+
+/** The intact bomb vanishes inside the first white frames of the blast. */
+const HIDE_AFTER_MS = 70;
+/** Frames between shadow sweeps (parts mount over time as fonts/modules load). */
+const SHADOW_SWEEP_FRAMES = 30;
+
+/**
+ * Everything that IS the bomb, in one group: it is hidden as a whole when the
+ * bomb goes off, and swept as a whole to opt its solid parts into shadows.
+ */
+function BombBody({
+  modules,
+  typesOnly,
+  readOnly,
+  blast,
+}: {
+  modules: ReadonlyArray<{ moduleId: string }>;
+  typesOnly: boolean;
+  readOnly: boolean;
+  /** Play the detonation when one is stamped (never on the prep bomb). */
+  blast: boolean;
+}) {
+  const context = useGameStore((s) => s.bomb?.context) ?? DEV_BOMB_CONTEXT;
+  const slots = useMemo(() => computeModuleLayout(modules.length), [modules.length]);
+  const blanks = useMemo(() => emptyBayIndexes(modules.length), [modules.length]);
+  const group = useRef<Group>(null);
+  const frame = useRef(0);
+
+  useFrame(() => {
+    const root = group.current;
+    if (!root) return;
+    const detonatedAt = blast ? useUiStore.getState().detonatedAt : null;
+    root.visible = detonatedAt === null || performance.now() - detonatedAt < HIDE_AFTER_MS;
+    if (frame.current++ % SHADOW_SWEEP_FRAMES !== 0) return;
+    root.traverse((object) => {
+      const mesh = object as Mesh;
+      // Skip glows/decals (userData.fx) and anything see-through.
+      if (!mesh.isMesh || mesh.castShadow || mesh.userData.fx) return;
+      if ((mesh.material as Material | undefined)?.transparent) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+  });
+
+  return (
+    <>
+      <group ref={group}>
+        <Casing />
+
+        {/* Active-round chrome is hidden in Preparation (Story 4.6): no committed
+            BombContext (serial/batteries/indicators/ports are randomised values)
+            and no running clock — the prep bomb is a value-free shell. */}
+        {typesOnly ? (
+          <TimerBay slot={slotFor(TIMER_SLOT)} />
+        ) : (
+          <>
+            <Edgework context={context} />
+            <TimerBay slot={slotFor(TIMER_SLOT)}>
+              <TimerFace />
+            </TimerBay>
+            {/* Modules on the back read the clock too (The Button, Simon Says). */}
+            {usesBackFace(modules.length) ? (
+              <TimerRepeater position={[0, HALF_H - FRAME / 2, -DEPTH / 2 - 0.004]} />
+            ) : null}
+          </>
+        )}
+
+        {slots.map((slot) => (
+          <ModuleBay
+            key={slot.moduleIndex}
+            moduleIndex={slot.moduleIndex}
+            moduleId={modules[slot.moduleIndex]?.moduleId ?? 'placeholder'}
+            typesOnly={typesOnly}
+            readOnly={readOnly}
+          />
+        ))}
+        {blanks.map((bay) => (
+          <BlankBay key={bay} bay={bay} />
+        ))}
+        <TableShadow />
+      </group>
+      <CameraRig slots={slots} readOnly={readOnly} />
+    </>
+  );
+}
+
 /** A bay only needs a module *type* to lay out and tag; the live bomb's
  *  ModuleState satisfies this, and so does the prep types-only list (4.6). */
 interface BombSceneProps {
   /**
    * Preparation placeholder mode (Story 4.6): bays show module TYPES with empty
-   * value-free faces, and the active-round chrome (timer LCD, strike LEDs, the
-   * diegetic BombContext metadata) is hidden — there is no committed bomb yet.
+   * value-free faces, and the active-round chrome (running timer, strike
+   * lights, the BombContext edgework) is hidden — there is no committed bomb yet.
    */
   typesOnly?: boolean;
   /** Prep slot source (types only). Required when `typesOnly`; ignored otherwise. */
@@ -165,79 +250,61 @@ export default function BombScene({
     return () => setModuleInteractionReadOnly(false);
   }, [readOnly]);
 
-  // Reactive (non-per-frame) reads: layout and metadata follow the bomb
-  // snapshot when one exists, else the dev-harness placeholders. The modules
-  // array (not a bare count) is the source of truth since 4.3 — each slot
-  // renders its module's data (id → registry, status → solve LED).
+  // Reactive (non-per-frame) read: the layout follows the bomb snapshot when one
+  // exists, else the dev-harness placeholders. In prep the slot source is the
+  // explicit config-derived list (no store bomb).
   const liveModules = useGameStore((s) => s.bomb?.modules) ?? DEV_PLACEHOLDER_MODULES;
-  const context = useGameStore((s) => s.bomb?.context) ?? DEV_BOMB_CONTEXT;
-  // In prep the slot source is the explicit config-derived list (no store bomb).
   const modules: ReadonlyArray<{ moduleId: string }> = typesOnly ? (prepModules ?? []) : liveModules;
-  const slots = useMemo(() => computeModuleLayout(modules.length), [modules.length]);
+
+  // The prep bomb is a shell: it never blows up, whatever the last round did.
+  const detonatedAt = useUiStore((s) => (typesOnly ? null : s.detonatedAt));
+  const reducedMotion = detonatedAt !== null && prefersReducedMotion();
+
+  // Bloom, shadow maps and retina resolution are the expensive part. A machine
+  // drawing on the CPU starts without them; one that cannot hold the frame rate
+  // drops them once and keeps them off.
+  const [lowDetail, setLowDetail] = useState(LOW_FX_PARAM !== null && LOW_FX_PARAM !== '0');
+  const allowLowDetail = LOW_FX_PARAM !== '0';
 
   return (
-    <Canvas camera={{ position: OVERVIEW_POSITION, fov: 45 }}>
-      {/* Minimal lighting: the bomb must read as a lit physical object
-          (DESIGN.md depth tier 1). */}
-      <ambientLight intensity={0.6} />
-      <directionalLight position={[4, 6, 5]} intensity={1.2} />
+    <div
+      className="relative h-full w-full"
+      style={detonatedAt !== null && !reducedMotion ? { animation: 'bomb-shake 0.7s ease-out' } : undefined}
+    >
+      <Canvas
+        // PCF: what three renders for the default "soft" too, minus its deprecation warning.
+        shadows="percentage"
+        dpr={lowDetail ? 1 : [1, 2]}
+        camera={{ position: OVERVIEW_POSITION, fov: 45, near: 0.1, far: 80 }}
+        onCreated={({ gl }) => {
+          if (allowLowDetail && isSoftwareRenderer(gl.getContext())) setLowDetail(true);
+        }}
+      >
+        {allowLowDetail ? <PerformanceMonitor onDecline={() => setLowDetail(true)} /> : null}
+        <Backdrop />
+        <Studio />
+        <LightRig shadows={!lowDetail} />
+        <BombBody modules={modules} typesOnly={typesOnly} readOnly={readOnly} blast={!typesOnly} />
+        <Dust />
+        {detonatedAt !== null ? <Explosion key={detonatedAt} startedAt={detonatedAt} /> : null}
+        {lowDetail ? null : <Bloom />}
 
-      {/* Chassis body — --color-bakelite #C2491F (DESIGN.md "primary chassis";
-          Flow 1: "Bakelite orange, brass screws") */}
-      <mesh>
-        <boxGeometry args={CHASSIS_SIZE} />
-        <meshStandardMaterial color="#C2491F" />
-      </mesh>
+        {/* AC-3 verification aid: live FPS/ms panel, opt-in via ?stats (dev only). */}
+        {SHOW_STATS && <Stats />}
 
-      {/* Shadowed end ribs — --color-bakelite-deep #7A2A10 (DESIGN.md) */}
-      {[RIB_X, -RIB_X].map((x) => (
-        <mesh key={x} position={[x, 0, 0]}>
-          <boxGeometry args={RIB_SIZE} />
-          <meshStandardMaterial color="#7A2A10" />
-        </mesh>
-      ))}
+        {/* e2e projection hook (TD-6) — dev builds only, registration not logic. */}
+        {import.meta.env.DEV ? <E2eSceneHook /> : null}
+      </Canvas>
 
-      {/* Corner screws — --color-brass #B8924A (DESIGN.md) */}
-      {SCREW_POSITIONS.map((position, i) => (
-        <mesh key={i} position={position} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.04, 0.04, 0.03, 12]} />
-          <meshStandardMaterial color="#B8924A" />
-        </mesh>
-      ))}
-
-      {/* Active-round chrome is hidden in Preparation (Story 4.6): no committed
-          BombContext (serial/batteries/indicators/ports are randomised values),
-          no timer LCD, no strike LEDs — the prep bomb is a value-free shell. */}
-      {!typesOnly && (
-        <>
-          {/* Diegetic BombContext metadata: serial / batteries / indicators / ports */}
-          <ChassisFeatures context={context} />
-
-          {/* Diegetic timer LCD on the chassis top band (Story 4.4) */}
-          <TimerLcd />
-
-          {/* Strike LED dots beside the timer (Story 4.5) */}
-          <StrikeIndicator />
-        </>
-      )}
-
-      {slots.map((slot) => (
-        <ModuleBay
-          key={slot.moduleIndex}
-          slot={slot}
-          moduleId={modules[slot.moduleIndex]?.moduleId ?? 'placeholder'}
-          typesOnly={typesOnly}
-          readOnly={readOnly}
+      {/* The white-out of the blast, over the canvas. */}
+      {detonatedAt !== null ? (
+        <div
+          key={detonatedAt}
+          data-testid="bomb-blast-flash"
+          className="pointer-events-none absolute inset-0 bg-white"
+          style={{ animation: `bomb-flash ${reducedMotion ? 0.2 : 0.3}s ease-out forwards` }}
         />
-      ))}
-
-      <CameraRig slots={slots} readOnly={readOnly} />
-
-      {/* AC-3 verification aid: live FPS/ms panel, opt-in via ?stats (dev only). */}
-      {SHOW_STATS && <Stats />}
-
-      {/* e2e projection hook (TD-6) — dev builds only, registration not logic. */}
-      {import.meta.env.DEV ? <E2eSceneHook /> : null}
-    </Canvas>
+      ) : null}
+    </div>
   );
 }

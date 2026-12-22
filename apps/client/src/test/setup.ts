@@ -9,3 +9,10 @@ import { cleanup } from '@testing-library/react';
 afterEach(() => {
   cleanup();
 });
+
+// jsdom has no canvas backend: getContext() logs "Not implemented" and returns
+// nothing. The scene's procedural textures (scenes/materials.ts) are drawn at
+// import time and already tolerate a missing context, so answer null quietly.
+if (typeof HTMLCanvasElement !== 'undefined') {
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+}

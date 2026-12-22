@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { computeModuleLayout, formatBayTag, formatModuleType } from '../layout.js';
+import {
+  MODULE_CAPACITY,
+  computeModuleLayout,
+  emptyBayIndexes,
+  formatBayTag,
+  formatModuleType,
+  usesBackFace,
+} from '../layout.js';
+import { BAY_COUNT, TIMER_SLOT, slotFor } from '../dims.js';
 
 describe('computeModuleLayout', () => {
   it('returns one slot per module', () => {
@@ -34,19 +42,42 @@ describe('computeModuleLayout', () => {
     }
   });
 
-  it('never overlaps two slots on the same face', () => {
-    // Includes counts > 12 (more than two 6-slot face batches): the grid must
-    // grow extra rows, never wrap a third batch back onto an occupied face.
-    for (const count of [11, 12, 13, 14, 24, 37]) {
-      const seen = new Set<string>();
-      for (const slot of computeModuleLayout(count)) {
-        const key = slot.position.join(',') + '|' + slot.normal[2];
-        expect(seen.has(key)).toBe(false);
-        seen.add(key);
-      }
+  it('never overlaps two slots, nor the timer bay', () => {
+    const seen = new Set<string>([slotFor(TIMER_SLOT).position.join(',')]);
+    for (const slot of computeModuleLayout(MODULE_CAPACITY)) {
+      const key = slot.position.join(',');
+      expect(seen.has(key)).toBe(false);
+      seen.add(key);
     }
   });
 
+  it('fills the front face beside the timer first, then the back', () => {
+    const faces = computeModuleLayout(MODULE_CAPACITY).map((s) => s.normal[2]);
+    expect(faces).toEqual([1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1]);
+  });
+
+  it('carries the game maximum and truncates past it (no twelfth bay)', () => {
+    // 11 = the shared generator's MAX_MODULE_COUNT (generation/layout.ts).
+    expect(MODULE_CAPACITY).toBe(11);
+    expect(computeModuleLayout(MODULE_CAPACITY + 5)).toHaveLength(MODULE_CAPACITY);
+  });
+});
+
+describe('emptyBayIndexes / usesBackFace', () => {
+  it('blank plates cover every bay with no module, never the timer', () => {
+    expect(emptyBayIndexes(MODULE_CAPACITY)).toEqual([]);
+    expect(emptyBayIndexes(3)).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
+    for (let count = 0; count <= MODULE_CAPACITY; count++) {
+      const empty = emptyBayIndexes(count);
+      expect(empty).not.toContain(TIMER_SLOT);
+      expect(empty.length + count + 1).toBe(BAY_COUNT);
+    }
+  });
+
+  it('the back face is in use from the sixth module on', () => {
+    expect(usesBackFace(5)).toBe(false);
+    expect(usesBackFace(6)).toBe(true);
+  });
 });
 
 describe('formatBayTag', () => {

@@ -21,6 +21,8 @@ import DevBombHarness from './scenes/DevBombHarness.js';
 import SandboxHarness from './sandbox/SandboxHarness.js';
 import DevManualHarness from './manual/DevManualHarness.js';
 import DevSoundHarness from './audio/DevSoundHarness.js';
+import DevShowcaseHarness from './scenes/DevShowcaseHarness.js';
+import { installDetonationWatch, useDetonationPhase } from './scenes/detonation.js';
 import { installUiSounds } from './audio/installUiSounds.js';
 import SoundControl from './ui/SoundControl.js';
 import FacilitatorMenu from './ui/FacilitatorMenu.js';
@@ -29,6 +31,9 @@ import { registerE2eStateHook } from './scenes/E2eSceneHook.js';
 // e2e state hook (TD-6) — dev builds only; registration, not logic. Canvas-
 // independent so Playwright waits can read session status across surface swaps.
 if (import.meta.env.DEV) registerE2eStateHook();
+
+// Stamp the moment the bomb goes off (presentation state; scenes/detonation.ts).
+installDetonationWatch();
 
 // Production builds are served through Caddy, which proxies /socket.io/* to
 // the game server — same-origin works on any domain without baking a URL into
@@ -62,7 +67,8 @@ export default function App() {
     // that route installs its own LOCAL reducer backend (SandboxHarness) and must
     // not be overwritten. Resets to null on teardown (symmetry with unbind) so a
     // stale socket can't be emitted into after disconnect.
-    const onSandboxRoute = window.location.pathname === '/dev/sandbox';
+    const onSandboxRoute =
+      window.location.pathname === '/dev/sandbox' || window.location.pathname === '/dev/showcase';
     if (!onSandboxRoute) setModuleActionDispatch(createProductionModuleDispatch());
 
     return () => {
@@ -107,11 +113,25 @@ export default function App() {
     window.location.pathname === '/dev/sounds' &&
     (import.meta.env.DEV || connection === 'connected');
 
+  // Whole-bomb showcase (every module on the production scene, local reducers
+  // like the sandbox) — same pattern, same known gap.
+  const isShowcaseDevRoute =
+    window.location.pathname === '/dev/showcase' &&
+    (import.meta.env.DEV || connection === 'connected');
+
+  // The server enters 'between-rounds' in the same tick it announces an
+  // explosion. Keep the round surface up while the blast plays, then let the
+  // scoreboard in (scenes/detonation.ts).
+  const blast = useDetonationPhase();
+  const holdingForBlast = blast === 'blast' || blast === 'aftermath';
+
   // Precedence: platform gate → loading screen → app shell.
   return (
     <PlatformGate>
       {isSandboxDevRoute ? (
         <SandboxHarness />
+      ) : isShowcaseDevRoute ? (
+        <DevShowcaseHarness />
       ) : isBombDevRoute ? (
         <DevBombHarness />
       ) : isManualDevRoute ? (
@@ -138,7 +158,7 @@ export default function App() {
             <Landing />
           ) : session.status === 'preparation' ? (
             <Preparation />
-          ) : session.status === 'active' ? (
+          ) : session.status === 'active' || (session.status === 'between-rounds' && holdingForBlast) ? (
             <ActiveRound />
           ) : session.status === 'between-rounds' ? (
             <Scoreboard />

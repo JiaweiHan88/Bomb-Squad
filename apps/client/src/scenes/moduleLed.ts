@@ -1,11 +1,11 @@
 import type { ModuleState } from '@bomb-squad/shared';
 
 /**
- * Pure solve-LED visual state (no React, no three.js) — the layout.ts/chassis.ts
+ * Pure solve-LED visual state (no React, no three.js) — the layout.ts/timerLcd.ts
  * house pattern. The ModuleBay component applies the returned material
  * description verbatim; all decisions live (and are tested) here.
  *
- * State table (DESIGN.md componentSpec.moduleSolveLed, literal values):
+ * State table (the LED is a glass dome in the bay's top-right corner):
  *   armed  → dim red, near-dormant
  *   solved → green with green glow — the single source of truth for "solved"
  *   struck → 600ms red flash, then back to the armed visual
@@ -28,32 +28,33 @@ export interface SolveLedVisual {
 }
 
 // Raw hexes with token names — CSS vars can't reach WebGL materials.
+// Lit states sit well past 1.0: the scene's bloom pass turns that into the glow.
 const ARMED_VISUAL: SolveLedVisual = {
-  color: '#7A0000', // --led-red-glow
-  emissive: '#7A0000', // --led-red-glow
-  emissiveIntensity: 0.25,
+  color: '#4A0D0A',
+  emissive: '#B00C06',
+  emissiveIntensity: 0.35,
 };
 const SOLVED_VISUAL: SolveLedVisual = {
-  color: '#3DFF7A', // --led-green
-  emissive: '#15B548', // --led-green-glow
-  emissiveIntensity: 1.4,
+  color: '#5BFF8A',
+  emissive: '#22E65A',
+  emissiveIntensity: 2.6,
 };
 /** Reduced motion: one static red state for the window, no animated ramp. */
 const FLASH_STATIC_VISUAL: SolveLedVisual = {
-  color: '#FF2E2E', // --led-red
-  emissive: '#FF2E2E', // --led-red
-  emissiveIntensity: 1.8,
+  color: '#FF4A3A',
+  emissive: '#FF2414',
+  emissiveIntensity: 3,
 };
 /** Normal motion: the flash decays from this peak down to the floor over 600ms. */
-const FLASH_PEAK_INTENSITY = 2.2;
-const FLASH_FLOOR_INTENSITY = 0.6;
+const FLASH_PEAK_INTENSITY = 6.5;
+const FLASH_FLOOR_INTENSITY = 1.5;
 // Reused scratch for the animated-flash branch: this is the only path called
 // every frame (from ModuleBay's useFrame), so it must not allocate per call.
 // All other branches return shared constants. Safe to mutate-and-return —
 // callers read the fields immediately and never retain the reference.
 const FLASH_DYNAMIC_VISUAL: SolveLedVisual = {
-  color: '#FF2E2E', // --led-red
-  emissive: '#FF2E2E', // --led-red
+  color: '#FF4A3A',
+  emissive: '#FF2414',
   emissiveIntensity: FLASH_PEAK_INTENSITY,
 };
 

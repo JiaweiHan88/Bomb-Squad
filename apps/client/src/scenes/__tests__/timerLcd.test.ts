@@ -5,18 +5,11 @@ import {
   LCD_GLOW_PULSE_BOOST,
   LCD_GLOW_STRIKE_STEP,
   LCD_PULSE_THRESHOLD_MS,
-  TIMER_HOUSING_FOOTPRINT,
   formatTimerDisplay,
   lcdGlowIntensity,
   timerGhostFor,
   timerRemainingMs,
 } from '../timerLcd.js';
-import {
-  BATTERY_FOOTPRINT,
-  INDICATOR_FOOTPRINT,
-  computeChassisFeatureLayout,
-} from '../chassis.js';
-import { CHASSIS_SIZE } from '../layout.js';
 
 const running = (overrides: Partial<TimerState> = {}): TimerState => ({
   startedAt: 1_000,
@@ -125,64 +118,5 @@ describe('lcdGlowIntensity', () => {
   it('strike steps and pulse compose under 10s', () => {
     const glow = lcdGlowIntensity(8_999, 2, false);
     expect(glow).toBeGreaterThan(LCD_GLOW_BASE + 2 * LCD_GLOW_STRIKE_STEP);
-  });
-});
-
-describe('TIMER_HOUSING_FOOTPRINT vs chassis top-face features', () => {
-  // The housing straddles the top-face band between 4.2's indicator zone (−z)
-  // and battery tray (+z). Supported envelope: single-row layouts — ≤6
-  // indicators, ≤8 batteries. Two-row layouts (≥7 indicators / ≥9 batteries)
-  // consume the central band; if Story 8.2's generation ranges ever exceed the
-  // envelope, the band must be renegotiated (documented limitation).
-  const HALF_D = CHASSIS_SIZE[2] / 2;
-  const HALF_W = CHASSIS_SIZE[0] / 2;
-
-  it('stays on the top face', () => {
-    expect(TIMER_HOUSING_FOOTPRINT.minZ).toBeGreaterThanOrEqual(-HALF_D);
-    expect(TIMER_HOUSING_FOOTPRINT.maxZ).toBeLessThanOrEqual(HALF_D);
-    expect(TIMER_HOUSING_FOOTPRINT.halfWidth).toBeLessThanOrEqual(HALF_W);
-  });
-
-  it('clears the indicator zone at the max single-row count (6)', () => {
-    const layout = computeChassisFeatureLayout({
-      batteryCount: 0,
-      indicatorCount: 6,
-      portCount: 0,
-    });
-    for (const indicator of layout.indicators) {
-      const indicatorMaxZ = indicator.position[2] + INDICATOR_FOOTPRINT[1] / 2;
-      expect(indicatorMaxZ).toBeLessThanOrEqual(TIMER_HOUSING_FOOTPRINT.minZ);
-    }
-  });
-
-  it('clears the battery tray at the max single-row count (8)', () => {
-    const layout = computeChassisFeatureLayout({
-      batteryCount: 8,
-      indicatorCount: 0,
-      portCount: 0,
-    });
-    expect(layout.batteryTray).not.toBeNull();
-    const trayMinZ = layout.batteryTray!.position[2] - layout.batteryTray!.size[1] / 2;
-    expect(trayMinZ).toBeGreaterThanOrEqual(TIMER_HOUSING_FOOTPRINT.maxZ);
-    // sanity: footprints derived from real cells too, not just the tray box
-    for (const battery of layout.batteries) {
-      const cellMinZ = battery.position[2] - BATTERY_FOOTPRINT[1] / 2;
-      expect(cellMinZ).toBeGreaterThanOrEqual(TIMER_HOUSING_FOOTPRINT.maxZ);
-    }
-  });
-
-  it('clears both zones simultaneously at the dev-context counts', () => {
-    const layout = computeChassisFeatureLayout({
-      batteryCount: 2,
-      indicatorCount: 2,
-      portCount: 2,
-    });
-    const trayMinZ = layout.batteryTray!.position[2] - layout.batteryTray!.size[1] / 2;
-    expect(trayMinZ).toBeGreaterThanOrEqual(TIMER_HOUSING_FOOTPRINT.maxZ);
-    for (const indicator of layout.indicators) {
-      expect(indicator.position[2] + INDICATOR_FOOTPRINT[1] / 2).toBeLessThanOrEqual(
-        TIMER_HOUSING_FOOTPRINT.minZ,
-      );
-    }
   });
 });

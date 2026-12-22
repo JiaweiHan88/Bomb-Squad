@@ -1,91 +1,67 @@
-import { useMemo } from 'react';
 import { DoubleSide } from 'three';
-import { useGameStore } from '../../store/gameStore.js';
-import type { ModuleDefuserViewProps } from '../registry.js';
 import { dispatchModuleAction } from '../dispatch.js';
-import { moduleClickHandlers } from '../interaction.js';
-import { KEYPADS_MODULE_ID, KEYPAD_SYMBOL_ART, type KeypadsState, type SymbolId } from './types.js';
+import type { ModuleDefuserViewProps } from '../registry.js';
+import { KEYPADS_MODULE_ID, KEYPAD_SYMBOL_ART, type KeypadsState } from './types.js';
 import { symbolGeometry } from './symbolGeometry.js';
+import { G, M } from '../../scenes/materials.js';
+import { Glow, Push } from '../../scenes/parts.js';
+import { useModuleState } from '../moduleParts.js';
 
 /**
- * Keypads DefuserView — R3F rendering ONLY, zero game logic. The four buttons,
- * their glyphs, and their pressed/lit state are fully data-driven from the
- * generated KeypadsState (never hardcode the four — we map over data.keys). The
- * solve confirmation is ModuleBay's LED, not module chrome.
- *
- * Interaction is the single-click primitive (moduleClickHandlers): each button
- * dispatches a PRESS with its grid index; the reducer judges the order and
- * strikes on a wrong press. No timer, no colour cue — like passwords.
- *
- * Symbol rendering: each button draws its symbol as flat vector geometry built
- * from KEYPAD_SYMBOL_ART (symbolGeometry.ts) — the same path data the manual
- * draws, so there is no font and nothing to drift between the two sides.
- *
- * Body budget: the bay faceplate is 0.8×0.55 and ModuleBay mounts this group at
- * [0, -0.04, faceZ] — the 2×2 grid stays within ~0.55×0.4, shallow z.
+ * Keypads DefuserView — R3F rendering + dispatch only, zero game logic.
+ * Drawn for the square module bay: ModuleBay mounts this group on the recessed
+ * face, and the body stays inside ±0.38 (the status LED owns the top-right
+ * corner). Mesh names are the e2e projection targets.
  */
 
-const GLYPH_INK = '#E5DDC9'; // bone symbol ink (mockup palette)
-const CAP = '#2A2732'; // unpressed keycap
-const CAP_LIT = '#3B7BE0'; // pressed/lit keycap (mockup blue)
-const CAP_INK_LIT = '#1A1820';
-
-const CELL = 0.24; // centre-to-centre spacing of the 2×2 grid
-const KEY_SIZE = 0.2; // keycap footprint
-
-/** Drawn symbol size on the keycap (world units across the viewBox square). */
-const SYMBOL_SIZE = 0.15;
-
-/** Grid position → local [x, y]. 0=TL, 1=TR, 2=BL, 3=BR. */
-const GRID_XY: ReadonlyArray<readonly [number, number]> = [
-  [-CELL / 2, CELL / 2],
-  [CELL / 2, CELL / 2],
-  [-CELL / 2, -CELL / 2],
-  [CELL / 2, -CELL / 2],
+const KEY = 0.29;
+const KEY_STEP = 0.32;
+const KEYPAD_XY: [number, number] = [-0.045, -0.055];
+/** 0=TL, 1=TR, 2=BL, 3=BR. */
+const KEYPAD_GRID: ReadonlyArray<readonly [number, number]> = [
+  [-1, 1],
+  [1, 1],
+  [-1, -1],
+  [1, -1],
 ];
 
-function selectKeypadsData(moduleIndex: number) {
-  return (s: ReturnType<typeof useGameStore.getState>): KeypadsState | null => {
-    const mod = s.bomb?.modules[moduleIndex];
-    // moduleId check guards a desynced payload from rendering garbage.
-    return mod?.moduleId === KEYPADS_MODULE_ID ? (mod.data as KeypadsState) : null;
-  };
-}
-
 export function KeypadsDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
-  // Snapshot-rate reactive selector — memoized on moduleIndex so the reference
-  // is stable across renders; zustand only re-subscribes when moduleIndex
-  // changes. Nothing per-frame here.
-  const selector = useMemo(() => selectKeypadsData(moduleIndex), [moduleIndex]);
-  const data = useGameStore(selector);
-
-  if (!data) return null;
-
+  const mod = useModuleState<KeypadsState>(moduleIndex, KEYPADS_MODULE_ID);
+  if (!mod) return null;
+  const data = mod.data;
   return (
-    <group>
-      {data.keys.map((symbol: SymbolId, keyIndex: number) => {
-        const [x, y] = GRID_XY[keyIndex] ?? [0, 0];
+    <group position={[KEYPAD_XY[0], KEYPAD_XY[1], 0]}>
+      <mesh geometry={G.box} material={M.darkSteel} scale={[KEY_STEP * 2 + 0.02, KEY_STEP * 2 + 0.02, 0.012]} position={[0, 0, 0.006]} />
+      {data.keys.map((symbol, keyIndex) => {
+        const [gx, gy] = KEYPAD_GRID[keyIndex] ?? [0, 0];
         const lit = data.pressed.includes(keyIndex);
-        // Unknown id (desynced payload) → blank keycap rather than a throw.
         const known = Object.prototype.hasOwnProperty.call(KEYPAD_SYMBOL_ART, symbol);
-        // Each button press is a single click that dispatches THIS grid index;
-        // the reducer judges the order (the view only dispatches).
-        const press = moduleClickHandlers(() =>
-          dispatchModuleAction(moduleIndex, { type: 'PRESS', keyIndex }),
-        );
         return (
-          // name = e2e projection target (TD-6); module-scoped, render-only.
-          <group key={keyIndex} name={`m${moduleIndex}-key-${keyIndex}`} position={[x, y, 0.02]} {...press}>
-            <mesh>
-              <boxGeometry args={[KEY_SIZE, KEY_SIZE, 0.03]} />
-              <meshStandardMaterial color={lit ? CAP_LIT : CAP} />
+          <Push
+            key={keyIndex}
+            name={`m${moduleIndex}-key-${keyIndex}`}
+            position={[(gx * KEY_STEP) / 2, (gy * KEY_STEP) / 2, 0.012]}
+            onPress={() => dispatchModuleAction(moduleIndex, { type: 'PRESS', keyIndex })}
+            held={lit}
+            travel={0.016}
+          >
+            <mesh geometry={G.box} material={M.keyCream} scale={[KEY, KEY, 0.05]} position={[0, 0, 0.025]} />
+            {/* Confirmation light bar across the top of the key. */}
+            <mesh geometry={G.box} scale={[0.12, 0.026, 0.006]} position={[0, KEY / 2 - 0.034, 0.052]}>
+              <meshStandardMaterial
+                color={lit ? '#5BFF8A' : '#2A2C2A'}
+                emissive="#35FF6E"
+                emissiveIntensity={lit ? 3 : 0.02}
+                roughness={0.3}
+              />
             </mesh>
+            {lit ? <Glow color="#35FF6E" size={0.26} opacity={0.45} position={[0, KEY / 2 - 0.034, 0.09]} /> : null}
             {known ? (
-              <mesh geometry={symbolGeometry(symbol)} scale={SYMBOL_SIZE} position={[0, 0, 0.018]}>
-                <meshBasicMaterial color={lit ? CAP_INK_LIT : GLYPH_INK} side={DoubleSide} toneMapped={false} />
+              <mesh geometry={symbolGeometry(symbol)} scale={0.185} position={[0, -0.022, 0.0515]} userData={{ fx: true }}>
+                <meshBasicMaterial color="#17161B" side={DoubleSide} />
               </mesh>
             ) : null}
-          </group>
+          </Push>
         );
       })}
     </group>

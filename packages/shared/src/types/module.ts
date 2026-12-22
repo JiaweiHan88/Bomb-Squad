@@ -1,4 +1,4 @@
-import type { BombContext } from './bomb.js';
+import type { BombContext, PortType } from './bomb.js';
 import type { Reducer } from './reducer.js';
 
 /**
@@ -142,6 +142,15 @@ export interface ManualVenn {
   description: string;
 }
 
+/**
+ * A picture chart of the casing's ports (the casing appendix). Ports carry no
+ * printed name on the bomb, so each entry pairs the client's drawing of the
+ * port — the same art as the 3D model — with its name and a description.
+ */
+export interface ManualPortChart {
+  entries: ReadonlyArray<{ port: PortType; description: string }>;
+}
+
 export interface ManualSection {
   heading?: string;
   /** Plain text content or a structured description for rendering. */
@@ -155,6 +164,8 @@ export interface ManualSection {
   symbolGrid?: ManualSymbolGrid;
   /** Additive: a Venn diagram (the Complicated Wires attribute diagram). */
   venn?: ManualVenn;
+  /** Additive: the port identification chart (the casing appendix). */
+  ports?: ManualPortChart;
 }
 
 /** Structured manual content. NOT raw HTML or untyped JSX. */

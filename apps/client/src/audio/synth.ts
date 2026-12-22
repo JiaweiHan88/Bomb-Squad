@@ -101,19 +101,25 @@ export function tone(target: AudioTarget, options: ToneOptions): void {
 const NOISE_SECONDS = 2;
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
-/** Seeded white noise (mulberry32), one shared buffer per context. */
+/** mulberry32 as a stream of white-noise samples in [-1, 1). */
+function seededNoise(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return (((t ^ (t >>> 14)) >>> 0) / 0x80000000) - 1;
+  };
+}
+
+/** Seeded white noise, one shared buffer per context. */
 function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   const cached = noiseBuffers.get(ctx);
   if (cached) return cached;
   const buffer = ctx.createBuffer(1, NOISE_SECONDS * ctx.sampleRate, ctx.sampleRate);
   const data = buffer.getChannelData(0);
-  let seed = 0x6b7a4e21;
-  for (let i = 0; i < data.length; i++) {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    data[i] = (((t ^ (t >>> 14)) >>> 0) / 0x80000000) - 1;
-  }
+  const next = seededNoise(0x6b7a4e21);
+  for (let i = 0; i < data.length; i++) data[i] = next();
   noiseBuffers.set(ctx, buffer);
   return buffer;
 }
@@ -147,4 +153,47 @@ export function drive(target: AudioTarget, amount: number, level: number): Audio
   post.gain.value = level;
   shaper.connect(post).connect(target.out);
   return { ctx, out: shaper };
+}
+
+const ROOM_SECONDS = 3;
+const roomImpulses = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+/**
+ * Impulse response of a hard-walled room: seeded noise that dies away and
+ * darkens as it rings (a low-pass that closes over the tail). Stereo, with a
+ * different stream per ear, so the tail has width.
+ */
+function roomImpulse(ctx: BaseAudioContext): AudioBuffer {
+  const cached = roomImpulses.get(ctx);
+  if (cached) return cached;
+  const length = Math.floor(ROOM_SECONDS * ctx.sampleRate);
+  const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+  const next = seededNoise(0x02f6e2b1);
+  for (let channel = 0; channel < 2; channel++) {
+    const data = buffer.getChannelData(channel);
+    let low = 0;
+    for (let i = 0; i < length; i++) {
+      const k = i / length;
+      low += (0.55 - 0.45 * k) * (next() - low);
+      data[i] = low * (1 - k) ** 2.6;
+    }
+  }
+  roomImpulses.set(ctx, buffer);
+  return buffer;
+}
+
+/**
+ * Reverb stage: route a voice through it and it plays dry plus `wet` of the
+ * room's ring. For the one sound that should fill the space — the explosion.
+ */
+export function room(target: AudioTarget, wet: number): AudioTarget {
+  const { ctx } = target;
+  const input = ctx.createGain();
+  const convolver = ctx.createConvolver();
+  convolver.buffer = roomImpulse(ctx);
+  const send = ctx.createGain();
+  send.gain.value = wet;
+  input.connect(target.out);
+  input.connect(convolver).connect(send).connect(target.out);
+  return { ctx, out: input };
 }

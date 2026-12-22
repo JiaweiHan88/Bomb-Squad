@@ -1,11 +1,4 @@
-import { useMemo } from 'react';
-import { BackSide } from 'three';
-import { Text } from '@react-three/drei';
-import { useGameStore } from '../../store/gameStore.js';
-import type { ModuleDefuserViewProps } from '../registry.js';
 import { dispatchModuleAction } from '../dispatch.js';
-import { moduleClickHandlers } from '../interaction.js';
-import { WirePlate } from '../WirePlate.js';
 import {
   WIRE_SEQUENCES_MODULE_ID,
   WIRE_SEQ_LETTERS,
@@ -13,218 +6,97 @@ import {
   type WireSeqColor,
   type WireSequencesState,
 } from './types.js';
+import type { ModuleDefuserViewProps } from '../registry.js';
+import { G, M, TINT, insulationMaterial } from '../../scenes/materials.js';
+import { Arrow, Label, Push, StageLamps } from '../../scenes/parts.js';
+import { CuttableWire, Terminal, useModuleState } from '../moduleParts.js';
 
 /**
- * Wire Sequences DefuserView — R3F rendering ONLY, zero game logic. Renders the
- * CURRENT panel (data-driven from the generated state): fixed terminals 1/2/3 on
- * the left and A/B/C on the right, with each wire strung between its own pair.
- * Wires cross, so the Defuser must TRACE a wire to learn its letter — never
- * print the letter beside the wire. Up/down nav buttons switch panels; a panel
- * indicator shows the position. The solve confirmation is ModuleBay's LED, not
- * chrome. No colour labels: players are assumed not to be
- * colorblind.
- *
- * Occurrence counting is global and lives in the reducer — the view never
- * computes it. The view only knows: which panel is visible, and each wire's
- * GLOBAL index (panel offset + slot), which it dispatches on a cut.
- *
- * No timer → no useFrame. Body budget: ~0.7×0.4, shallow z (ModuleBay mounts
- * this group at [0, -0.04, faceZ] on a 0.8×0.55 faceplate).
+ * Wire Sequences DefuserView — R3F rendering + dispatch only, zero game logic.
+ * Drawn for the square module bay: ModuleBay mounts this group on the recessed
+ * face, and the body stays inside ±0.38 (the status LED owns the top-right
+ * corner). Mesh names are the e2e projection targets.
  */
 
-/** Raw hexes with token names in comments — CSS vars can't reach WebGL (4.x convention). */
-const WIRE_TINTS: Readonly<Record<WireSeqColor, string>> = {
-  red: '#D8402F', // mockup .wire.red gradient mid
-  blue: '#3B7BE0', // mockup .wire.blue gradient mid
-  black: '#23202A', // near-bakelite black
-};
-const LABEL_INK = '#8A8590'; // mockup .wire-lab
-const LETTER_INK = '#E5DDC9'; // bone ink for the load-bearing connection letter
-const GROMMET = '#5A5560';
-const NAV_CAP = '#2A2732';
-const NAV_INK = '#E5DDC9';
-
-const WIRE_RADIUS = 0.013;
-/** Light rim around each wire: crossing black wires must stay traceable. */
-const OUTLINE_RADIUS = 0.0165;
-const ROW_SPAN = 0.3; // vertical span of the three terminal rows
-const NUMBER_X = -0.3; // terminal number 1/2/3
-const LEFT_X = -0.235; // left terminal
-const RIGHT_X = 0.175; // right terminal
-const LETTER_X = 0.23; // terminal letter A/B/C
-const NAV_X = 0.34; // nav buttons, far right
-/** Each slot's wire sits in its own depth layer (> one outlined diameter apart), so
- *  crossing wires read as over/under instead of merging into an X. */
-const LAYER_Z = 0.035;
-/** Deep enough to swallow the ends of every layer's wire. */
-const TERMINAL_DEPTH = LAYER_Z * (WIRE_SEQ_SLOTS - 1) + OUTLINE_RADIUS * 2 + 0.01;
-/** Share of a severed wire's length left open around its midpoint. */
-const CUT_GAP = 0.2;
-
-/** Height of terminal row 0..2 (shared by both sides). */
-const rowY = (row: number) => ROW_SPAN / 2 - (row * ROW_SPAN) / (WIRE_SEQ_SLOTS - 1);
-
-function selectWireSeqData(moduleIndex: number) {
-  return (s: ReturnType<typeof useGameStore.getState>): WireSequencesState | null => {
-    const mod = s.bomb?.modules[moduleIndex];
-    // moduleId check guards a desynced payload from rendering garbage.
-    return mod?.moduleId === WIRE_SEQUENCES_MODULE_ID ? (mod.data as WireSequencesState) : null;
-  };
-}
+const SEQ_TINT: Readonly<Record<WireSeqColor, string>> = { red: TINT.red, blue: TINT.blue, black: TINT.black };
+const SEQ_LEFT = -0.215;
+const SEQ_RIGHT = 0.195;
+const SEQ_Y = -0.015;
+const SEQ_SPAN = 0.32;
+const seqRow = (row: number) => SEQ_Y + SEQ_SPAN / 2 - (row * SEQ_SPAN) / (WIRE_SEQ_SLOTS - 1);
 
 export function WireSequencesDefuserView({ moduleIndex }: ModuleDefuserViewProps) {
-  // Snapshot-rate reactive selector — memoized on moduleIndex so the reference
-  // is stable across renders; zustand only re-subscribes when moduleIndex
-  // changes. Nothing per-frame here.
-  const selector = useMemo(() => selectWireSeqData(moduleIndex), [moduleIndex]);
-  const data = useGameStore(selector);
-
-  if (!data || data.panels.length === 0) return null;
-
+  const mod = useModuleState<WireSequencesState>(moduleIndex, WIRE_SEQUENCES_MODULE_ID);
+  if (!mod || mod.data.panels.length === 0) return null;
+  const data = mod.data;
   const panelCount = data.panels.length;
   const current = Math.min(Math.max(data.currentPanel, 0), panelCount - 1);
   const panel = data.panels[current];
-  // Global index offset of the first wire on the visible panel (occurrence is
-  // global; the reducer judges by the global index we dispatch here).
-  const globalOffset = data.panels
-    .slice(0, current)
-    .reduce((n, p) => n + p.wires.length, 0);
-
-  // Down with a required wire uncut is a strike — the reducer judges, never the
-  // view (dimming the button would tell the Defuser the panel isn't finished).
-  // Boundary panels get no dispatch (the server would just no-op the clamped
-  // NAV) and a dimmed glyph as the affordance.
-  const canNav = (direction: 'up' | 'down') =>
-    direction === 'down' ? current < panelCount - 1 : current > 0;
-  const nav = (direction: 'up' | 'down') =>
-    moduleClickHandlers(() => {
-      if (!canNav(direction)) return;
-      dispatchModuleAction(moduleIndex, { type: 'NAV', direction });
-    });
+  const globalOffset = data.panels.slice(0, current).reduce((n, p) => n + p.wires.length, 0);
+  const canNav = (direction: 'up' | 'down') => (direction === 'down' ? current < panelCount - 1 : current > 0);
 
   return (
     <group>
-      <WirePlate
-        width={RIGHT_X - LEFT_X + 0.03}
-        height={ROW_SPAN + 0.07}
-        x={(LEFT_X + RIGHT_X) / 2}
+      <mesh
+        geometry={G.box}
+        material={M.wirePlate}
+        scale={[SEQ_RIGHT - SEQ_LEFT - 0.07, SEQ_SPAN + 0.13, 0.008]}
+        position={[(SEQ_LEFT + SEQ_RIGHT) / 2, SEQ_Y, 0.004]}
       />
-
-      {/* Panel indicator — top strip, right-aligned so it ends before the solve
-          LED (x 0.3) and starts clear of the bay's MOD-NN tag (x −0.3…−0.11),
-          above the grey plate (top y≈0.185). */}
-      <Text
-        font="/fonts/jetbrains-mono-700.ttf"
-        fontSize={0.038}
-        color={LABEL_INK}
-        anchorX="right"
-        anchorY="middle"
-        position={[0.255, 0.215, 0.02]}
-      >
-        {`Panel ${current + 1} of ${panelCount}`}
-      </Text>
+      {/* Panel position: one more lamp lights for every panel reached. */}
+      <StageLamps count={panelCount} lit={current + 1} position={[-0.08, 0.325, 0]} step={0.085} vertical={false} />
 
       {/* Fixed terminals — always all six, so an empty one gives nothing away. */}
       {WIRE_SEQ_LETTERS.map((letter, row) => (
-        <group key={letter} position={[0, rowY(row), 0.02]}>
-          <Text
-            font="/fonts/jetbrains-mono-700.ttf"
-            fontSize={0.06}
-            color={LETTER_INK}
-            anchorX="center"
-            anchorY="middle"
-            position={[NUMBER_X, 0, 0]}
-          >
+        <group key={letter}>
+          <Terminal position={[SEQ_LEFT, seqRow(row), 0]} />
+          <Terminal position={[SEQ_RIGHT, seqRow(row), 0]} />
+          <Label size={0.078} color="#EDE7D6" position={[SEQ_LEFT - 0.105, seqRow(row), 0.002]}>
             {String(row + 1)}
-          </Text>
-          <Text
-            font="/fonts/jetbrains-mono-700.ttf"
-            fontSize={0.06}
-            color={LETTER_INK}
-            anchorX="center"
-            anchorY="middle"
-            position={[LETTER_X, 0, 0]}
-          >
+          </Label>
+          <Label size={0.078} color="#EDE7D6" position={[SEQ_RIGHT + 0.105, seqRow(row), 0.002]}>
             {letter}
-          </Text>
-          {[LEFT_X, RIGHT_X].map((x) => (
-            <mesh key={x} position={[x, 0, (LAYER_Z * (WIRE_SEQ_SLOTS - 1)) / 2]}>
-              <boxGeometry args={[0.035, 0.05, TERMINAL_DEPTH]} />
-              <meshStandardMaterial color={GROMMET} />
-            </mesh>
-          ))}
+          </Label>
         </group>
       ))}
 
       {panel.wires.map((wire, indexInPanel) => {
         const globalIndex = globalOffset + indexInPanel;
-        const y1 = rowY(wire.slot);
-        const y2 = rowY(WIRE_SEQ_LETTERS.indexOf(wire.letter));
-        const length = Math.hypot(RIGHT_X - LEFT_X, y2 - y1);
-        const angle = Math.atan2(y2 - y1, RIGHT_X - LEFT_X);
-        const tint = WIRE_TINTS[wire.color];
-        const stub = (length * (1 - CUT_GAP)) / 2;
-        // Click anywhere on the wire = cut THIS wire by its GLOBAL index; at a
-        // crossing the front wire takes the click (stopPropagation). The reducer
-        // judges (idempotent on a severed wire, position-agnostic).
-        const cut = moduleClickHandlers(() =>
-          dispatchModuleAction(moduleIndex, { type: 'CUT', wireIndex: globalIndex }),
-        );
         return (
-          <group key={wire.slot}>
-            {/* name = e2e projection target (TD-6); module-scoped GLOBAL index,
-                render-only. Local +x runs along the wire, number → letter. */}
-            <group
-              name={`m${moduleIndex}-wseq-wire-${globalIndex}`}
-              position={[(LEFT_X + RIGHT_X) / 2, (y1 + y2) / 2, 0.02 + wire.slot * LAYER_Z]}
-              rotation={[0, 0, angle]}
-              {...cut}
-            >
-              {(wire.cut
-                ? [
-                    { x: -(length - stub) / 2, len: stub },
-                    { x: (length - stub) / 2, len: stub },
-                  ]
-                : [{ x: 0, len: length }]
-              ).map(({ x, len }) => (
-                <group key={x} position={[x, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-                  <mesh>
-                    <cylinderGeometry args={[WIRE_RADIUS, WIRE_RADIUS, len, 12]} />
-                    <meshStandardMaterial color={tint} />
-                  </mesh>
-                  <mesh>
-                    <cylinderGeometry args={[OUTLINE_RADIUS, OUTLINE_RADIUS, len, 12]} />
-                    <meshBasicMaterial color={LABEL_INK} side={BackSide} />
-                  </mesh>
-                </group>
-              ))}
-            </group>
-          </group>
+          <CuttableWire
+            // Remount per panel so a wire that arrives already cut just rests.
+            key={`${current}-${wire.slot}`}
+            name={`m${moduleIndex}-wseq-wire-${globalIndex}`}
+            from={[SEQ_LEFT + 0.03, seqRow(wire.slot), 0.028]}
+            to={[SEQ_RIGHT - 0.03, seqRow(WIRE_SEQ_LETTERS.indexOf(wire.letter)), 0.028]}
+            seed={moduleIndex * 71 + globalIndex}
+            material={insulationMaterial(SEQ_TINT[wire.color])}
+            severed={wire.cut}
+            // Each slot arcs at its own height, so crossing wires pass over/under.
+            lift={0.03 + wire.slot * 0.032}
+            radius={0.015}
+            onCut={() => dispatchModuleAction(moduleIndex, { type: 'CUT', wireIndex: globalIndex })}
+          />
         );
       })}
 
-      {/* Up / down navigation buttons — right side, single-click each. */}
-      {([
-        ['up', 0.08, '▲'],
-        ['down', -0.08, '▼'],
-      ] as const).map(([direction, y, glyph]) => (
-        // name = e2e projection target (TD-6); module-scoped, render-only.
-        <group key={direction} name={`m${moduleIndex}-wseq-nav-${direction}`} position={[NAV_X, y, 0.02]} {...nav(direction)}>
-          <mesh>
-            <boxGeometry args={[0.1, 0.1, 0.03]} />
-            <meshStandardMaterial color={NAV_CAP} />
-          </mesh>
-          <Text
-            font="/fonts/jetbrains-mono-700.ttf"
-            fontSize={0.06}
-            color={canNav(direction) ? NAV_INK : GROMMET}
-            anchorX="center"
-            anchorY="middle"
-            position={[0, 0, 0.02]}
-          >
-            {glyph}
-          </Text>
-        </group>
+      {(
+        [
+          ['up', -0.09],
+          ['down', 0.05],
+        ] as const
+      ).map(([direction, x]) => (
+        <Push
+          key={direction}
+          name={`m${moduleIndex}-wseq-nav-${direction}`}
+          position={[x, -0.33, 0]}
+          onPress={() => {
+            if (canNav(direction)) dispatchModuleAction(moduleIndex, { type: 'NAV', direction });
+          }}
+        >
+          <mesh geometry={G.box} material={M.keyCream} scale={[0.12, 0.085, 0.034]} position={[0, 0, 0.017]} />
+          <Arrow direction={direction} size={0.048} position={[0, 0, 0.0355]} material={canNav(direction) ? M.ink : M.inkDim} />
+        </Push>
       ))}
     </group>
   );

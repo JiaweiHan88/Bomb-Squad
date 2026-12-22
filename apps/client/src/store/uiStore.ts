@@ -55,6 +55,12 @@ interface UiState {
    */
   manualChapterId: string | null;
   activeModuleIndex: number | null;
+  /**
+   * `performance.now()` of the moment this client saw its bomb blow up, or null.
+   * Presentation only (scenes/detonation.ts owns it): it starts the blast
+   * animation and holds the bomb on screen while it plays.
+   */
+  detonatedAt: number | null;
   /** Sound effects only — voice has its own controls. */
   soundVolume: number;
   soundMuted: boolean;
@@ -63,6 +69,7 @@ interface UiState {
   setManualOpen: (open: boolean) => void;
   setManualChapterId: (chapterId: string | null) => void;
   setActiveModuleIndex: (index: number | null) => void;
+  setDetonatedAt: (at: number | null) => void;
   setManualLocale: (locale: Locale) => void;
 }
 
@@ -70,6 +77,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   manualOpen: false,
   manualChapterId: null,
   activeModuleIndex: null,
+  detonatedAt: null,
   manualLocale: loadLocale(),
   ...loadSound(),
   setSoundVolume: (soundVolume) => {
@@ -83,6 +91,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setManualOpen: (manualOpen) => set({ manualOpen }),
   setManualChapterId: (manualChapterId) => set({ manualChapterId }),
   setActiveModuleIndex: (activeModuleIndex) => set({ activeModuleIndex }),
+  setDetonatedAt: (detonatedAt) => set({ detonatedAt }),
   setManualLocale: (manualLocale) => {
     saveLocale(manualLocale);
     set({ manualLocale });
